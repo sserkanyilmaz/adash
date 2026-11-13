@@ -1,0 +1,14 @@
+services:
+  adash:
+    build: .
+    ports:
+      - "4321:4321"
+    environment:
+      - ADASH_DB=/data/adash.db
+      # - ADASH_TOKEN=change-me   # set to require "Authorization: Bearer <token>" on writes
+    volumes:
+      - adash-data:/data   # adash.db + uploads/ (photos)
+    restart: unless-stopped
+
+volumes:
+  adash-data:

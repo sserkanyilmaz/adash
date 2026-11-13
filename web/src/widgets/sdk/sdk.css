@@ -1,0 +1,148 @@
+/* Live JS cards (custom widget with data.js): error badge + console drawer. Tokens from styles.css. */
+
+.sdk-card {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sdk-badge {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 1;
+  max-width: calc(100% - 16px);
+}
+
+.sdk-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: inherit;
+  font-size: var(--fs-footnote);
+  font-weight: 600;
+  color: var(--neg);
+  background: var(--chrome-solid);
+  border: 1px solid var(--chrome-hairline);
+  border-radius: 999px;
+  padding: 2px 9px 2px 3px;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.sdk-badge-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--neg-dot);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.sdk-badge-panel {
+  width: min(320px, 100%);
+  background: var(--chrome-solid);
+  border: 1px solid var(--chrome-hairline);
+  border-radius: var(--radius-inner);
+  padding: 8px 10px 4px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+  font-size: var(--fs-footnote);
+}
+
+.sdk-badge-msg {
+  color: var(--neg);
+  font-family: var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 120px;
+  overflow: auto;
+}
+
+.sdk-badge-line {
+  color: var(--label-2);
+  margin-top: 4px;
+}
+
+.sdk-badge-actions,
+.sdk-drawer-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.sdk-console-btn {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 1;
+  font: inherit;
+  font-size: var(--fs-footnote);
+  color: var(--label-2);
+  background: var(--chrome-solid);
+  border: 1px solid var(--chrome-hairline);
+  border-radius: 999px;
+  padding: 2px 10px;
+  cursor: pointer;
+}
+
+.sdk-console-btn:hover {
+  color: var(--label);
+}
+
+.sdk-drawer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  max-height: 55%;
+  display: flex;
+  flex-direction: column;
+  background: var(--chrome-solid);
+  border-top: 1px solid var(--separator);
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
+.sdk-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 2px 14px;
+  font-size: var(--fs-footnote);
+  font-weight: 600;
+  color: var(--label-2);
+}
+
+.sdk-drawer-lines {
+  overflow: auto;
+  padding: 0 14px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.sdk-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--label);
+  border-bottom: 1px solid var(--separator);
+  padding: 2px 0;
+}
+
+.sdk-line.warn {
+  color: var(--warn);
+}
+
+.sdk-line.error {
+  color: var(--neg);
+}
+
+.sdk-line.info,
+.sdk-line.muted {
+  color: var(--label-2);
+}

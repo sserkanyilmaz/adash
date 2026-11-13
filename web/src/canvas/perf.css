@@ -1,0 +1,79 @@
+/*
+ * adash board: smoothness layer (design brief §3). Loaded after canvas.css.
+ * State classes on .board, all toggled from Board.tsx without React renders:
+ *   is-moving   the viewport changed in the last 160ms (wheel, drag-pan, pinch, glide, camera spring)
+ *   is-zooming  ...and its zoom differs from the last settled zoom
+ *   is-wheeling / is-gesturing / is-panning / is-dragging / is-resizing / is-banding (canvas.css)
+ * Use them to drop expensive effects while moving; never animate filter radii.
+ * Never hide or blank iframe content (web, custom, embed cards) while moving or zoomed out:
+ * the owner wants sites visible during zoom and pan (an is-zooming display:none rule was removed).
+ */
+
+/* ---------- dot grid: own compositor layer, panned with translate3d ---------- */
+
+/* The dots live here, not on .board's background (that repainted the full viewport every pan frame).
+   Size and softness are tokens (styles.css); the spacing is written by Board.tsx (dotSpacing). */
+.cv-grid {
+  position: absolute;
+  /* Overhang = GRID_INSET in Board.tsx (>= the largest dot spacing, 24px * ZOOM_MAX 3). */
+  inset: -80px;
+  pointer-events: none;
+  background-image: radial-gradient(circle at center, var(--dot) 0, var(--dot) var(--dot-size), transparent var(--dot-fade));
+  background-size: 24px 24px;
+  /* Always composited: a pan only moves this layer; a zoom repaints it via background-size. */
+  will-change: transform;
+  contain: strict;
+}
+
+/* ---------- world layer ---------- */
+
+/*
+ * Promote while anything moves the viewport (glide and camera springs too, not
+ * only wheel/gestures). At rest the class drops, so text re-rasters crisp at the
+ * new zoom (Chrome re-rasters a layer without will-change when its scale changes).
+ */
+.board.is-moving .world {
+  will-change: transform;
+}
+
+/*
+ * Dragging a widget does not move the world (no .is-moving), so the world stays
+ * un-promoted; only the dragged items and their selection frames are promoted,
+ * so each pointer move is a compositor-only transform.
+ */
+.board.is-dragging .cv-item.is-selected,
+.board.is-dragging .cv-sel,
+.board.is-resizing .cv-sel {
+  will-change: transform;
+}
+
+/* iframes must not swallow the wheel mid-glide or mid-spring either. */
+.board.is-moving .cv-shield {
+  display: block;
+}
+
+/* The toolbar is the only blurred element in the world: hide it while the viewport moves
+   instead of re-blurring it every frame. It fades back at rest (canvas.css transition). */
+.board.is-moving .cv-toolbar {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---------- level of detail (zoom < 0.35, Board.tsx FAR_ZOOM) ---------- */
+
+/* Far out the shadows are noise and cost paint: keep only the hairline edge. */
+.board.is-far .world {
+  --shadow-rest: 0 0 0 0.5px var(--card-hairline);
+  --shadow-sticky: 0 0 0 0.5px var(--card-hairline);
+}
+
+/* ---------- off-screen culling ---------- */
+
+/*
+ * Far outside the viewport (Board.tsx cull(), 1 viewport margin): skip layout
+ * and paint of the contents. The DOM, React state and iframe documents stay.
+ * Selected, edited, dragged and embed items are never culled.
+ */
+.cv-item.is-offscreen {
+  content-visibility: hidden;
+}

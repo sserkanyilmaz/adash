@@ -1,0 +1,9 @@
+node_modules
+web/dist
+data
+*.db
+*.db-*
+.git
+.DS_Store
+uploads
+*.log

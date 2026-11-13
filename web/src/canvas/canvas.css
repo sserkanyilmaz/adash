@@ -1,0 +1,756 @@
+/* adash v2 board: calm, precise, Freeform-like. Tokens (colour, shadow, motion) come from styles.css. */
+
+.board {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  /* The dot grid is its own layer (.cv-grid in perf.css), not a background here. */
+}
+
+.board.is-space,
+.board.is-space * {
+  cursor: grab !important;
+}
+
+.board.is-panning,
+.board.is-panning *,
+.board.is-dragging,
+.board.is-dragging * {
+  cursor: grabbing !important;
+}
+
+.board.is-resizing,
+.board.is-resizing * {
+  cursor: inherit;
+}
+
+.board.is-gesturing * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+/* World promotion (will-change) lives in perf.css, keyed on .is-moving. */
+
+.world {
+  --iz: 1;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+
+/* ---------- items ---------- */
+
+.cv-item {
+  --item-radius: var(--radius);
+  position: absolute;
+  left: 0;
+  top: 0;
+  contain: layout style;
+  /* Size container: narrow or short widgets switch to the tight HIG margin (11pt). */
+  container: item / size;
+}
+
+@container item (max-width: 240px) or (max-height: 150px) {
+  .card {
+    --pad: var(--pad-tight);
+  }
+}
+
+.cv-item > .card {
+  animation: none;
+}
+
+.cv-item.type-sticky {
+  --item-radius: 4px 4px 14px 4px;
+}
+
+.cv-item.type-image {
+  --item-radius: var(--radius-image);
+}
+
+/* ---------- elevation + lift ----------
+   The lift shadow lives on a pseudo-element under the widget and only its opacity
+   animates (compositor), never box-shadow. Lifting moves the surface up 2px instead
+   of scaling it, so the selection ring gap stays exact at any widget size. */
+
+.cv-item:not(.type-frame)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--item-radius);
+  box-shadow: var(--shadow-lift);
+  opacity: 0;
+  pointer-events: none;
+  /* settle (base state): snappy spring */
+  transition: opacity var(--dur-settle) var(--ease-snappy);
+}
+
+@supports (corner-shape: squircle) {
+  .cv-item.chrome::after {
+    border-radius: var(--radius-squircle);
+    corner-shape: squircle;
+  }
+}
+
+.cv-item > .card,
+.cv-item > .bare-surface {
+  transition: translate var(--dur-settle) var(--ease-snappy);
+}
+
+@media (hover: hover) {
+  .board:not(.is-gesturing):not(.is-wheeling):not(.is-moving) .cv-item:not(.type-frame):hover::after {
+    opacity: 0.4;
+    transition: opacity var(--dur-hover) var(--ease-smooth);
+  }
+}
+
+.board.is-dragging .cv-item.is-selected:not(.type-frame)::after {
+  opacity: 1;
+  transition: opacity var(--dur-lift) var(--ease-smooth);
+}
+
+.board.is-dragging .cv-item.is-selected:not(.type-frame) > .card,
+.board.is-dragging .cv-item.is-selected:not(.type-frame) > .bare-surface {
+  translate: 0 -2px;
+  transition: translate var(--dur-lift) var(--ease-smooth);
+}
+
+/* Ready for the add/remove hooks (toggle from TS): add pops in, remove exits fast. */
+.cv-item.is-entering > * {
+  animation: cv-add var(--dur-add) var(--ease-bouncy) both;
+}
+
+.cv-item.is-leaving > * {
+  opacity: 0;
+  scale: 0.96;
+  transition:
+    opacity var(--dur-remove) var(--ease-out-quick),
+    scale var(--dur-remove) var(--ease-out-quick);
+  pointer-events: none;
+}
+
+@keyframes cv-add {
+  from {
+    opacity: 0;
+    scale: 0.92;
+  }
+}
+
+.cv-item .card-head {
+  touch-action: none;
+}
+
+.cv-item .card-body {
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: pan-x pan-y;
+}
+
+.cv-item.drag-body .card-body,
+.cv-item.no-chrome {
+  touch-action: none;
+}
+
+.cv-item.drag-body:not(.is-selected) .bare-surface {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.cv-item img {
+  -webkit-user-drag: none;
+}
+
+.bare-surface {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.bare-surface > .settings {
+  min-width: 240px;
+  min-height: 180px;
+  border-radius: 16px;
+  box-shadow: var(--shadow-lift);
+}
+
+/* Selection overlay: its own layer above all widgets, so neighbours never cover the ring or handles. */
+.cv-sel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+/* Selection ring: constant screen width and gap at any zoom; radius = widget radius + offset. */
+.cv-ring {
+  --ring-out: calc((var(--ring-gap) + var(--ring-width)) * var(--iz));
+  position: absolute;
+  inset: calc(-1 * var(--ring-out));
+  z-index: 3;
+  border: calc(var(--ring-width) * var(--iz)) solid var(--ring);
+  border-radius: calc(var(--radius) + var(--ring-out));
+  pointer-events: none;
+  animation: cv-ring-in var(--dur-select) var(--ease-snappy);
+}
+
+@keyframes cv-ring-in {
+  from {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+
+@supports (corner-shape: squircle) {
+  .cv-sel.chrome .cv-ring {
+    border-radius: calc(var(--radius-squircle) + var(--ring-out));
+    corner-shape: squircle;
+  }
+}
+
+.cv-sel.no-chrome .cv-ring {
+  border-radius: calc(14px + var(--ring-out));
+}
+
+.cv-sel.type-sticky .cv-ring {
+  border-radius: calc(6px + var(--ring-out));
+}
+
+.cv-sel.type-image .cv-ring {
+  border-radius: calc(var(--radius-image) + var(--ring-out));
+}
+
+.cv-sel.type-frame .cv-ring {
+  border-radius: calc(var(--radius-frame) + var(--ring-out));
+}
+
+/* Resize handles: constant screen size, generous invisible hit area. */
+.cv-handle {
+  position: absolute;
+  z-index: 4;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--handle);
+  box-shadow: 0 0 0 1.5px var(--ring), 0 1px 4px var(--handle-shadow);
+  transform: translate(-50%, -50%) scale(var(--iz));
+  animation: fade var(--dur-select) var(--ease-snappy);
+  touch-action: none;
+  pointer-events: auto;
+}
+
+.cv-handle::before {
+  content: '';
+  position: absolute;
+  inset: -9px;
+}
+
+.cv-handle.nw {
+  left: calc(-4px * var(--iz));
+  top: calc(-4px * var(--iz));
+  cursor: nwse-resize;
+}
+.cv-handle.ne {
+  left: calc(100% + 4px * var(--iz));
+  top: calc(-4px * var(--iz));
+  cursor: nesw-resize;
+}
+.cv-handle.sw {
+  left: calc(-4px * var(--iz));
+  top: calc(100% + 4px * var(--iz));
+  cursor: nesw-resize;
+}
+.cv-handle.se {
+  left: calc(100% + 4px * var(--iz));
+  top: calc(100% + 4px * var(--iz));
+  cursor: nwse-resize;
+}
+
+@media (pointer: coarse) {
+  .cv-handle {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+/* iframe shield: unselected iframes never steal pointer/wheel; during any gesture none do. */
+.cv-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  touch-action: none;
+}
+
+.cv-item.is-selected .cv-shield {
+  display: none;
+}
+
+.board.is-gesturing .cv-shield,
+.board.is-wheeling .cv-shield,
+.board.is-space .cv-shield {
+  display: block;
+}
+
+/* ---------- player cards (YouTube / Spotify embed): grab strip ----------
+   The player has no header, so a slim pill at the top edge is the drag handle once
+   the card is selected (unselected, the shield above makes the whole card draggable).
+   Constant on-screen size (--iz); shown on hover and while selected. */
+.cv-grip {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 50%;
+  width: 84px;
+  height: 22px;
+  margin-left: -42px;
+  display: grid;
+  place-items: center;
+  transform: scale(var(--iz));
+  transform-origin: 50% 0;
+  cursor: grab;
+  touch-action: none;
+  opacity: 0;
+  transition: opacity var(--dur-hover) var(--ease-smooth);
+}
+
+.cv-grip > span {
+  width: 36px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--grip);
+  box-shadow: 0 0 0 0.5px var(--grip-edge), 0 1px 4px var(--grip-shadow);
+}
+
+.cv-item.is-player.is-selected .cv-grip {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .board:not(.is-gesturing):not(.is-moving) .cv-item.is-player:hover .cv-grip {
+    opacity: 1;
+  }
+}
+
+.board.is-dragging .cv-item.is-selected > .cv-grip {
+  translate: 0 -2px;
+}
+
+/* ---------- selection toolbar ---------- */
+
+.cv-toolbar {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 14px;
+  white-space: nowrap;
+  transform-origin: 0 0;
+  transform: scale(var(--iz)) translate(-50%, calc(-100% - 14px));
+  box-shadow: var(--shadow-chrome);
+  animation: fade var(--dur-fade) var(--ease-out-quick);
+  transition: opacity var(--dur-menu-exit) var(--ease-out-quick);
+}
+
+.board.is-gesturing .cv-toolbar {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cv-tool {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--label);
+  transition: background-color var(--dur-micro) var(--ease-out-quick), transform var(--dur-release) var(--ease-snappy);
+}
+
+.cv-tool:hover {
+  background: var(--fill);
+}
+
+.cv-tool:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.cv-tool.danger {
+  color: var(--label);
+}
+
+.cv-count {
+  padding: 0 8px 0 8px;
+  font-size: var(--fs-footnote);
+  letter-spacing: 0;
+  font-weight: 500;
+  color: var(--label-2);
+}
+
+/* ---------- rubber band, drop target ---------- */
+
+.cv-band {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  display: none;
+  width: 0;
+  height: 0;
+  border-radius: 6px;
+  border: 1px solid var(--band-border);
+  background: var(--band-fill);
+  pointer-events: none;
+}
+
+.board.is-banding .cv-band {
+  display: block;
+}
+
+.board.is-drop-target::after {
+  content: '';
+  position: absolute;
+  inset: 12px;
+  z-index: 6;
+  border-radius: 30px;
+  border: 2px dashed var(--band-border);
+  background: var(--band-fill);
+  animation: fade var(--dur-fade) var(--ease-out-quick);
+  pointer-events: none;
+}
+
+/* ---------- empty state ---------- */
+
+.board-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  pointer-events: none;
+}
+
+.board-empty .empty-card {
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.empty-hints {
+  margin: 4px 0 14px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  font-size: var(--fs-body);
+  color: var(--label);
+}
+
+.empty-hints li::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: var(--accent-fill);
+  vertical-align: 2px;
+}
+
+.board-empty .cli-block {
+  margin-bottom: 16px;
+}
+
+/* ---------- zoom bar ---------- */
+
+.zoom-bar {
+  position: fixed;
+  z-index: 30;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  box-shadow: var(--shadow-chrome-sm);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.zoom-btn,
+.zoom-pct,
+.zoom-fit {
+  height: 32px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--label);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--dur-micro) var(--ease-out-quick), transform var(--dur-release) var(--ease-snappy);
+}
+
+.zoom-btn {
+  width: 32px;
+  padding: 0;
+}
+
+.zoom-pct {
+  min-width: 54px;
+  padding: 0 6px;
+  font-size: var(--fs-subhead);
+  font-weight: var(--w-semibold);
+  letter-spacing: -0.006em;
+  font-variant-numeric: tabular-nums;
+}
+
+.zoom-fit {
+  gap: 6px;
+  padding: 0 12px 0 10px;
+  font-size: var(--fs-subhead);
+  font-weight: var(--w-semibold);
+  letter-spacing: -0.006em;
+}
+
+.zoom-btn:hover,
+.zoom-pct:hover,
+.zoom-fit:hover {
+  background: var(--fill);
+}
+
+.zoom-sep {
+  width: 0.5px;
+  height: 18px;
+  margin: 0 2px;
+  background: var(--separator);
+}
+
+/* ---------- add menu ---------- */
+
+.add-catcher {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+.add-menu {
+  position: fixed;
+  width: 300px;
+  max-height: min(580px, calc(100vh - 20px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 6px 6px 8px;
+  border-radius: 18px;
+  box-shadow: var(--shadow-chrome);
+  animation: pop-in var(--dur-menu) var(--ease-snappy);
+  transform-origin: top left;
+}
+
+.add-group + .add-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 0.5px solid var(--separator);
+}
+
+.add-group-title {
+  margin: 6px 10px 4px;
+  font-size: var(--fs-caption);
+  line-height: 13px;
+  font-weight: var(--w-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--label-2);
+}
+
+.add-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+  transition: background-color var(--dur-micro) var(--ease-out-quick);
+}
+
+.add-item:hover,
+.add-item:focus-visible {
+  background: var(--fill);
+  outline: none;
+}
+
+.add-item .glyph {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  padding: 3px;
+  border-radius: 8px;
+}
+
+.add-item-text {
+  min-width: 0;
+}
+
+.add-item-name {
+  display: block;
+  font-size: var(--fs-body);
+  font-weight: var(--w-semibold);
+}
+
+.add-item-desc {
+  display: block;
+  font-size: var(--fs-footnote);
+  line-height: var(--lh-footnote);
+  letter-spacing: 0;
+  color: var(--label-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.glyph-image {
+  background: var(--sys-orange);
+}
+.glyph-embed {
+  background: var(--sys-pink);
+}
+.glyph-web {
+  background: var(--sys-cyan);
+}
+.glyph-link {
+  background: var(--sys-teal);
+}
+.glyph-todo {
+  background: var(--sys-indigo);
+}
+.glyph-sticky {
+  background: var(--sys-yellow);
+  color: var(--on-yellow);
+}
+.glyph-frame {
+  background: var(--fill-2);
+  color: var(--label);
+}
+
+/* Closing (components/usePresence): short exit, then the menu unmounts. */
+.add-catcher.is-closing {
+  pointer-events: none;
+}
+
+.add-menu.is-closing {
+  animation: pop-out var(--dur-menu-exit) var(--ease-out-quick) forwards;
+}
+
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes sink-sheet {
+  to {
+    opacity: 0;
+    transform: translateY(48px);
+  }
+}
+
+/* ---------- app chrome around the board ---------- */
+
+.app > .loading {
+  position: fixed;
+  z-index: 20;
+  top: 45%;
+  left: 50%;
+  margin: 0;
+  transform: translateX(-50%);
+}
+
+.app > .empty {
+  position: absolute;
+  inset: 0;
+  padding: 16px;
+}
+
+.toast-host {
+  bottom: max(72px, calc(env(safe-area-inset-bottom) + 56px));
+}
+
+.toast.has-action {
+  pointer-events: auto;
+  padding-right: 8px;
+}
+
+.toast-action {
+  border: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--accent);
+  font-size: var(--fs-body);
+  font-weight: var(--w-semibold);
+  transition: background-color var(--dur-micro) var(--ease-out-quick);
+}
+
+.toast-action:hover {
+  background: var(--fill-2);
+}
+
+@media (max-width: 619px) {
+  .zoom-fit span {
+    display: none;
+  }
+
+  .zoom-fit {
+    width: 32px;
+    padding: 0;
+  }
+
+  .add-catcher {
+    background: var(--scrim);
+    animation: fade var(--dur-fade) var(--ease-out-quick);
+  }
+
+  .add-menu {
+    left: 0 !important;
+    right: 0;
+    top: auto !important;
+    bottom: 0;
+    width: auto;
+    max-height: 78vh;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    border-radius: 24px 24px 0 0;
+    transform-origin: bottom center;
+    animation:
+      rise-sheet var(--dur-sheet) var(--ease-smooth),
+      fade var(--dur-fade) var(--ease-out-quick);
+  }
+
+  .board-empty .empty-card {
+    padding: 22px 18px 18px;
+  }
+
+  .add-catcher.is-closing {
+    animation: fade-out var(--dur-menu-exit) var(--ease-out-quick) forwards;
+  }
+
+  .add-menu.is-closing {
+    animation: sink-sheet var(--dur-menu-exit) var(--ease-out-quick) forwards;
+  }
+}
