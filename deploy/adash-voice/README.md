@@ -17,3 +17,6 @@ Güncelleme: `scp adash_voice.py server:/tmp/ && ssh server 'sudo install -m 644
 Sağlık: `curl http://172.17.0.1:4323/health` → `{"ok":true,"model":…,"hook":true}`. Log: `journalctl -u adash-voice` (metin ve webhook adresi loglanmaz).
 
 Webhook adresi: the bot adresi mail/webhook ile başlayan çalışmada bota vermez; kullanıcı bota sohbette "dash sesli komut adresini dosyaya yaz" der, bot kutuda `/home/bot/.adash-voice-hook` yazar. `adash-voice-hook-sync.timer` (dakikada bir, `/opt/adash-voice/hook-sync.sh`) dosyayı `/etc/adash-voice.hook`'a kopyalar; servis her istekte dosyayı okur, restart gerekmez.
+
+## https://adash.example (mikrofon için)
+Safari http sayfada mikrofonu açmaz. reverse proxy'e `adash.example` için self-signed sertifika (#56, CA değil, 2029-02-18'de biter) bağlı; `advanced_config` yalnız `GET /` isteğini https'e yönlendirir, http API (adash CLI, `ADASH_URL=http://adash.example`) aynen çalışır. Mac'te sertifika `~/.config/adash/dash-home-cert.pem`, login keychain'de SSL için güvenli (`security add-trusted-cert -r trustRoot -p ssl`). Başka cihaz: sertifikaya güven ekle ya da `https://adash.example.ts.net:8446` kullan. Geri alma: host #73 `certificate_id: 0`, `advanced_config: ""`; Mac'te `security remove-trusted-cert ~/.config/adash/dash-home-cert.pem`.
