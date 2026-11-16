@@ -4,7 +4,7 @@
 Akış: adash sunucusu (docker) sesi buraya POST eder → faster-whisper (GPU, yoksa CPU) yazıya çevirir →
 metin bot kutusundaki botun webhook'una gider (LXD proxy device üzerinden) → bot `adash` ile panoya koyar.
 
-- POST /voice   gövde = ham ses (webm/ogg/mp4/wav), başlık X-Voice-Key. Cevap {text, delivered, error?}.
+- POST /voice   gövde = ham ses (webm/ogg/mp4/wav) ya da JSON {text} (yazılı mesaj), başlık X-Voice-Key. Cevap {text, delivered, error?}.
 - GET  /health  {ok, model, hook}
 Webhook adresi gizlidir (whsec içerir); ortam değişkeninde ya da VOICE_HOOK_FILE dosyasında durur, loglanmaz.
 """
@@ -75,17 +75,21 @@ def transcribe(audio: bytes) -> tuple[str, str]:
     return text, info.language
 
 
-def deliver(text: str, lang: str) -> None:
+def deliver(text: str, lang: str, typed: bool = False) -> None:
     url = hook_url()
     if not url:
         raise RuntimeError("webhook tanımlı değil")
     body = json.dumps(
         {
-            "olay": "sesli_komut",
-            "kaynak": "adash.example mikrofonu",
+            "olay": "yazili_komut" if typed else "sesli_komut",
+            "kaynak": "adash.example mesaj kutusu" if typed else "adash.example mikrofonu",
             "dil": lang,
             "metin": text,
-            "ne_yap": "Bu, kullanıcının adash.example'da mikrofona söylediği istektir (konuşmadan yazıya çevrildi; yazım hatası olabilir). İsteği `adash` komutuyla panoda yap.",
+            "ne_yap": (
+                "Bu, kullanıcının adash.example'daki mesaj kutusuna kendi yazdığı istektir. İsteği `adash` komutuyla panoda yap."
+                if typed
+                else "Bu, kullanıcının adash.example'da mikrofona söylediği istektir (konuşmadan yazıya çevrildi; yazım hatası olabilir). İsteği `adash` komutuyla panoda yap."
+            ),
         },
         ensure_ascii=False,
     ).encode()
@@ -121,6 +125,21 @@ class Handler(BaseHTTPRequestHandler):
         if length <= 0 or length > MAX_BODY:
             return self.reply(413 if length > MAX_BODY else 400, {"error": "bad body size"})
         audio = self.rfile.read(length)
+        # Typed message from the dashboard: same delivery, no transcription.
+        if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() == "application/json":
+            try:
+                text = str(json.loads(audio)["text"]).strip()[:4000]
+            except Exception:
+                return self.reply(400, {"error": "bad json"})
+            if not text:
+                return self.reply(200, {"text": "", "delivered": False})
+            try:
+                deliver(text, "", typed=True)
+            except Exception as exc:
+                print(f"deliver failed: {type(exc).__name__} chars={len(text)} typed", flush=True)
+                return self.reply(200, {"text": text, "delivered": False, "error": "bota ulaşılamadı"})
+            print(f"ok typed chars={len(text)}", flush=True)
+            return self.reply(200, {"text": text, "delivered": True})
         t0 = time.monotonic()
         try:
             text, lang = transcribe(audio)

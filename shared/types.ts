@@ -748,6 +748,8 @@ export interface UploadResponse {
 
 /** Max accepted recording (bytes) on POST /api/voice. Larger -> 413. */
 export const VOICE_MAX_BYTES = 10 * 1024 * 1024;
+/** Max length of a typed message on POST /api/voice (JSON {text}). */
+export const VOICE_TEXT_MAX = 2000;
 /** How long the server waits for the voice service before answering 502. */
 export const VOICE_TIMEOUT_MS = 120_000;
 /** Types the web client records in; the server accepts any audio/* type. */

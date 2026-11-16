@@ -27,6 +27,7 @@ import {
   UPLOAD_MAX_BYTES,
   UPLOAD_MIME_TYPES,
   VOICE_MAX_BYTES,
+  VOICE_TEXT_MAX,
   WIDGET_ID_PATTERN,
   WIDGET_TYPES,
   isRowWidgetType,
@@ -245,8 +246,9 @@ export function createApp(opts: AppOptions) {
     // POST /api/voice takes raw audio/* bytes; an audio type is not CORS-simple,
     // so a cross-site page cannot send one without the preflight either.
     if (m === 'POST' && c.req.path === '/api/voice') {
-      if (!isVoiceMimeType(c.req.header('content-type'))) {
-        return c.json({ error: 'Content-Type must be an audio/* type (audio/webm, audio/ogg, audio/mp4, audio/wav, audio/mpeg)' }, 415);
+      // ...or a typed message as application/json {text} (preflighted like every other JSON write).
+      if (!isVoiceMimeType(c.req.header('content-type')) && !isJsonContentType(c.req.header('content-type'))) {
+        return c.json({ error: 'Content-Type must be an audio/* type (audio/webm, audio/ogg, audio/mp4, audio/wav, audio/mpeg) or application/json' }, 415);
       }
     } else if (m === 'POST' && c.req.path === '/api/uploads') {
       const t = mediaType(c.req.header('content-type'));
@@ -461,6 +463,15 @@ export function createApp(opts: AppOptions) {
 
   app.post('/api/voice', async (c) => {
     if (!voice.enabled) return c.json({ error: 'voice is not configured (ADASH_VOICE_URL)' }, 503);
+    // Typed message: {text} goes to the same service, which skips transcription.
+    if (isJsonContentType(c.req.header('content-type'))) {
+      const body = await readJson(c);
+      const text = isObj(body) && typeof body.text === 'string' ? body.text.trim() : '';
+      if (!text) bad('text is required');
+      if (text.length > VOICE_TEXT_MAX) bad(`text too long (max ${VOICE_TEXT_MAX} characters)`);
+      const json = new TextEncoder().encode(JSON.stringify({ text }));
+      return c.json(await voice.forward(json, 'application/json', c.req.raw.signal));
+    }
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     if (!bytes.length) bad('empty recording');
     if (bytes.length > VOICE_MAX_BYTES) throw new HttpError(413, `recording too large (max ${VOICE_MAX_BYTES} bytes)`);

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { VOICE_MAX_BYTES } from '../shared/types';
+import { VOICE_MAX_BYTES, VOICE_TEXT_MAX } from '../shared/types';
 import { createApp, type AdashApp, type AppOptions } from './index';
 
 let current: AdashApp | undefined;
@@ -112,7 +112,7 @@ describe('voice', () => {
   it('rejects non-audio types with 415 and empty bodies with 400', async () => {
     const f = fakeFetch(() => ok({ text: 'x', delivered: true }));
     const a = make({ voice: { url: VOICE_URL, fetch: f.fn } });
-    expect((await post(a, '{"a":1}', 'application/json')).status).toBe(415);
+    expect((await post(a, '{"a":1}', 'application/json')).status).toBe(400);
     expect((await post(a, 'hello', 'text/plain')).status).toBe(415);
     expect((await post(a, audio, 'multipart/form-data; boundary=x')).status).toBe(415);
     expect((await post(a, audio, 'video/webm')).status).toBe(415);
@@ -169,6 +169,21 @@ describe('voice', () => {
     const s = await (await a.app.request('/api/schema')).json();
     const eps = (s.endpoints as { method: string; path: string }[]).filter((e) => e.path === '/api/voice').map((e) => e.method);
     expect(eps.sort()).toEqual(['GET', 'POST']);
+  });
+});
+
+describe('typed message', () => {
+  it('forwards JSON {text} trimmed, and rejects empty or oversized text', async () => {
+    const f = fakeFetch((seen) => ok({ text: JSON.parse(new TextDecoder().decode(seen.body)).text, delivered: true }));
+    const a = make({ voice: { url: VOICE_URL, key: VOICE_KEY, fetch: f.fn } });
+    const p = await post(a, JSON.stringify({ text: '  panoya not ekle  ' }), 'application/json');
+    expect(p.status).toBe(200);
+    expect(p.json).toEqual({ text: 'panoya not ekle', delivered: true });
+    expect(f.calls[0].headers.get('content-type')).toBe('application/json');
+    expect(f.calls[0].headers.get('x-voice-key')).toBe(VOICE_KEY);
+    expect((await post(a, JSON.stringify({ text: '   ' }), 'application/json')).status).toBe(400);
+    expect((await post(a, JSON.stringify({ text: 'x'.repeat(VOICE_TEXT_MAX + 1) }), 'application/json')).status).toBe(400);
+    expect(f.calls.length).toBe(1);
   });
 });
 

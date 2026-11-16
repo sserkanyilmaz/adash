@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CHANGE_DOM_EVENT, type ChangeEvent, type VoiceInfoResponse } from '../../../shared/types';
+import { CHANGE_DOM_EVENT, VOICE_TEXT_MAX, type ChangeEvent, type VoiceInfoResponse, type VoiceResponse } from '../../../shared/types';
 import { ApiError, api, getToken } from '../api';
 
 /** Recorder formats in order of preference; the first one the browser supports wins. */
@@ -32,8 +32,10 @@ export interface ToastOptions {
 type FailAt = 'send' | 'transcribe' | 'deliver' | 'bot';
 
 interface Run {
-  /** Transcript, once known. */
+  /** Transcript (or the typed message), once known. */
   text: string;
+  /** The message was typed, not spoken: no transcription step. */
+  typed?: boolean;
   failAt?: FailAt;
   failText?: string;
   /** Board writes seen from the bot. */
@@ -204,18 +206,18 @@ export function useVoiceCommand(
     return () => window.removeEventListener(CHANGE_DOM_EVENT, onChange);
   }, [after, finish, setPhase]);
 
-  const upload = useCallback(
-    async (audio: Blob) => {
+  const submit = useCallback(
+    async (job: () => Promise<VoiceResponse>, typed: string | null) => {
       const id = runId.current;
-      setRun(EMPTY_RUN);
+      setRun(typed === null ? EMPTY_RUN : { text: typed, typed: true, changes: 0 });
       setPhase('sending');
       try {
-        const res = await api.voice(audio);
+        const res = await job();
         if (!mounted.current || id !== runId.current) return;
         const text = res.text.trim();
         if (!text) return finish('failed', { failAt: 'transcribe', failText: 'Ses anlaşılmadı, tekrar dene' });
         if (!res.delivered) return finish('failed', { text, failAt: 'deliver', failText: "bota ulaşmadı" });
-        setRun({ text, changes: 0 });
+        setRun({ text, typed: typed !== null, changes: 0 });
         setPhase('working');
         after(BOT_TIMEOUT_MS, () => finish('failed', { failAt: 'bot', failText: "bottan yanıt gelmedi" }));
       } catch (e) {
@@ -323,20 +325,33 @@ export function useVoiceCommand(
         if (mounted.current) setPhase('idle');
         return;
       }
-      void upload(audio);
+      void submit(() => api.voice(audio), null);
     };
     recorder.onerror = () => stop(false);
     rec.current = r;
     recorder.start();
     setRun(EMPTY_RUN);
     setPhase('recording');
-  }, [info, meterEl, setPhase, stop, upload]);
+  }, [info, meterEl, setPhase, stop, submit]);
 
   const toggle = useCallback(() => {
     if (phaseRef.current === 'sending' || starting.current) return;
     if (rec.current) stop(true);
     else void start();
   }, [start, stop]);
+
+  /** Sends a typed message down the same path (no recording, no transcription). */
+  const sendText = useCallback(
+    (raw: string): boolean => {
+      const text = raw.trim();
+      if (!text || rec.current || starting.current || phaseRef.current === 'sending') return false;
+      runId.current++;
+      window.clearTimeout(timer.current);
+      void submit(() => api.voiceText(text), text);
+      return true;
+    },
+    [submit],
+  );
 
   /** Folds a finished / failed pill back to the mic. */
   const dismiss = useCallback(() => {
@@ -358,7 +373,7 @@ export function useVoiceCommand(
     return () => window.removeEventListener('keydown', onKey, true);
   }, [phase, stop]);
 
-  return { enabled: !!info?.enabled, phase, run, elapsed: Math.max(0, now - since), toggle, dismiss };
+  return { enabled: !!info?.enabled, phase, run, elapsed: Math.max(0, now - since), toggle, dismiss, sendText };
 }
 
 type StepState = 'pending' | 'active' | 'done' | 'failed';
@@ -380,21 +395,24 @@ function buildSteps(phase: VoicePhase, run: Run, elapsed: number, lastTitle: str
     if (phase === 'failed') return i < failIdx ? 'done' : i === failIdx ? 'failed' : 'pending';
     if (phase === 'done') return 'done';
     // While sending, upload and transcription are one request: step 0 is done, step 1 is active.
-    const cur = phase === 'sending' ? 1 : phase === 'working' ? 3 : phase === 'writing' ? 4 : at;
+    const cur = phase === 'sending' ? (run.typed ? 2 : 1) : phase === 'working' ? 3 : phase === 'writing' ? 4 : at;
     return i < cur ? 'done' : i === cur ? 'active' : 'pending';
   };
   const failed = (i: number) => (phase === 'failed' && i === failIdx ? run.failText : undefined);
   const s1 = state(1);
   const s3 = state(3);
   const s4 = state(4);
-  return [
-    { state: state(0), label: failed(0) ?? (phase === 'recording' ? 'Dinliyorum' : 'Ses alındı') },
+  const s2 = state(2);
+  const steps: Step[] = [
+    run.typed
+      ? { state: state(0), label: failed(0) ?? 'Mesaj yazıldı', detail: run.text ? `“${run.text}”` : undefined }
+      : { state: state(0), label: failed(0) ?? (phase === 'recording' ? 'Dinliyorum' : 'Ses alındı') },
     {
       state: s1,
       label: failed(1) ?? (s1 === 'active' ? 'Yazıya çevriliyor' : s1 === 'pending' ? 'Yazıya çevrilecek' : 'Yazıya çevrildi'),
       detail: run.text ? `“${run.text}”` : undefined,
     },
-    { state: state(2), label: failed(2) ?? (state(2) === 'pending' ? "bota iletilecek" : "bota iletildi") },
+    { state: s2, label: failed(2) ?? (s2 === 'pending' ? "bota iletilecek" : s2 === 'active' ? "bota iletiliyor" : "bota iletildi") },
     {
       state: s3,
       label: failed(3) ?? (s3 === 'done' ? 'Bot çalıştı' : s3 === 'pending' ? 'Bot çalışacak' : 'Bot çalışıyor'),
@@ -407,6 +425,8 @@ function buildSteps(phase: VoicePhase, run: Run, elapsed: number, lastTitle: str
         s4 === 'pending' ? undefined : [lastTitle, run.changes > 1 ? `${run.changes} değişiklik` : ''].filter(Boolean).join(' · ') || undefined,
     },
   ];
+  // A typed message has no transcription line.
+  return run.typed ? steps.filter((_, i) => i !== 1) : steps;
 }
 
 function pillLabel(phase: VoicePhase, run: Run, elapsed: number): string {
@@ -414,7 +434,7 @@ function pillLabel(phase: VoicePhase, run: Run, elapsed: number): string {
     case 'recording':
       return `Dinliyorum ${clock(elapsed)}`;
     case 'sending':
-      return `Yazıya çevriliyor ${clock(elapsed)}`;
+      return run.typed ? 'Gönderiliyor' : `Yazıya çevriliyor ${clock(elapsed)}`;
     case 'working':
       return `Bot çalışıyor ${clock(elapsed)}`;
     case 'writing':
@@ -491,12 +511,74 @@ export function VoiceButton({
   titleOf: (id: string) => string | undefined;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
-  const { enabled, phase, run, elapsed, toggle, dismiss } = useVoiceCommand(onToast, onError, btn);
+  const { enabled, phase, run, elapsed, toggle, dismiss, sendText } = useVoiceCommand(onToast, onError, btn);
+  const [composing, setComposing] = useState(false);
+  const [draft, setDraft] = useState('');
   if (!enabled) return null;
+  const busy = phase === 'recording' || phase === 'sending';
+  const send = () => {
+    if (!sendText(draft)) return;
+    setDraft('');
+    setComposing(false);
+  };
   const label = pillLabel(phase, run, elapsed);
   const lastTitle = run.lastId ? titleOf(run.lastId) || run.lastId : undefined;
   return (
     <div className="voice">
+      {composing ? (
+        <form
+          className="voice-compose"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
+        >
+          <input
+            autoFocus
+            className="voice-input"
+            value={draft}
+            maxLength={VOICE_TEXT_MAX}
+            placeholder="bota yaz: panoya ne koysun?"
+            aria-label="bota mesaj"
+            enterKeyHint="send"
+            autoComplete="off"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              // Keys typed here must not reach the board's shortcuts.
+              e.stopPropagation();
+              if (e.key === 'Escape') setComposing(false);
+            }}
+          />
+          <button type="submit" className="voice-send" aria-label="Gönder" title="Gönder (Enter)" disabled={!draft.trim() || busy}>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+          <button type="button" className="voice-close" aria-label="Kapat" title="Kapat (Esc)" onClick={() => setComposing(false)}>
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M3.5 3.5l7 7M10.5 3.5l-7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </button>
+        </form>
+      ) : (
+        <button
+          type="button"
+          className="btn-material round voice-text"
+          aria-label="bota yazılı mesaj"
+          title="bota yaz"
+          disabled={busy}
+          onClick={() => setComposing(true)}
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path
+              d="M2.5 4.5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2H7.2L4.5 13.5V11a2 2 0 0 1-2-2V4.5z"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+      )}
       <button
         ref={btn}
         type="button"

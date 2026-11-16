@@ -530,6 +530,78 @@ code {
 .voice {
   position: relative;
   display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Typed message: the chat button opens into a field (Enter sends, Esc closes). */
+.voice-compose {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  width: min(320px, calc(100vw - 190px));
+  padding: 0 4px 0 14px;
+  border-radius: 999px;
+  background: var(--chrome);
+  -webkit-backdrop-filter: var(--chrome-blur);
+  backdrop-filter: var(--chrome-blur);
+  box-shadow: var(--shadow-chrome-sm);
+  overflow: hidden;
+  animation:
+    voice-open var(--dur-menu) var(--ease-snappy),
+    fade var(--dur-fade) var(--ease-out-quick);
+}
+
+@keyframes voice-open {
+  from {
+    width: 40px;
+  }
+}
+
+.voice-compose:focus-within {
+  box-shadow:
+    var(--shadow-chrome-sm),
+    0 0 0 2px var(--accent-soft);
+}
+
+.voice-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--label);
+  font: inherit;
+  font-size: var(--fs-subhead);
+}
+
+.voice-input::placeholder {
+  color: var(--label-3);
+}
+
+.voice-send,
+.voice-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--label-2);
+}
+
+.voice-send {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  transition: opacity var(--dur-micro) var(--ease-out-quick);
+}
+
+.voice-send:disabled {
+  opacity: 0.35;
 }
 
 .voice-btn {
@@ -738,7 +810,8 @@ code {
   .voice-label {
     transition: none;
   }
-  .voice-panel {
+  .voice-panel,
+  .voice-compose {
     animation: none;
   }
   .voice-spinner {
@@ -2122,6 +2195,19 @@ tr:hover .row-del,
 
   .voice-label {
     max-width: 132px;
+  }
+
+  .voice {
+    gap: 8px;
+  }
+
+  .voice-compose {
+    width: min(320px, calc(100vw - 170px));
+  }
+
+  /* No room for a field and a labelled pill side by side on a phone. */
+  .voice-compose + .voice-btn.has-label .voice-label-wrap {
+    grid-template-columns: 0fr;
   }
 
   .topbar h1 {

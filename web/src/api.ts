@@ -165,6 +165,8 @@ export const api = {
   fetchPreview,
   voiceInfo: () => req<VoiceInfoResponse>('GET', '/api/voice'),
   voice: sendVoice,
+  /** Typed message to the bot: same endpoint, JSON {text}. */
+  voiceText: (text: string) => req<VoiceResponse>('POST', '/api/voice', { text }),
   addItem: (id: string, input: ItemInput) => req<AnyItem>('POST', `${w(id)}/items`, input),
   patchItem: (id: string, itemId: string, patch: ItemPatch) =>
     req<AnyItem>('PATCH', `${w(id)}/items/${encodeURIComponent(itemId)}`, patch),
