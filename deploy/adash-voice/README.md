@@ -15,3 +15,5 @@ Model ölçümü (2026-11-16, 3 sn'lik ses, host yükü 11): `small` 3 sn, `medi
 
 Güncelleme: `scp adash_voice.py server:/tmp/ && ssh server 'sudo install -m 644 /tmp/adash_voice.py /opt/adash-voice/ && sudo systemctl restart adash-voice'`.
 Sağlık: `curl http://172.17.0.1:4323/health` → `{"ok":true,"model":…,"hook":true}`. Log: `journalctl -u adash-voice` (metin ve webhook adresi loglanmaz).
+
+Webhook adresi: the bot adresi mail/webhook ile başlayan çalışmada bota vermez; kullanıcı bota sohbette "dash sesli komut adresini dosyaya yaz" der, bot kutuda `/home/bot/.adash-voice-hook` yazar. `adash-voice-hook-sync.timer` (dakikada bir, `/opt/adash-voice/hook-sync.sh`) dosyayı `/etc/adash-voice.hook`'a kopyalar; servis her istekte dosyayı okur, restart gerekmez.

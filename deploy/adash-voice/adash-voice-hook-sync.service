@@ -1,0 +1,7 @@
+[Unit]
+Description=adash-voice: Bot webhook adresini kutudan host'a kopyala
+
+[Service]
+Type=oneshot
+Environment=PATH=/snap/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/opt/adash-voice/hook-sync.sh
