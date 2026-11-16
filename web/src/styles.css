@@ -525,6 +525,52 @@ code {
   box-shadow: 0 2px 8px var(--accent-shadow);
 }
 
+/* Voice command (components/VoiceButton): red + a soft ring pulse while recording. */
+.voice-btn.is-recording {
+  background: var(--neg-dot);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: var(--on-accent);
+  animation: voice-pulse 1.6s var(--ease-out-quick) infinite;
+}
+
+.voice-btn.is-sending:disabled {
+  opacity: 0.7;
+}
+
+.voice-spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor;
+  animation: voice-spin 0.8s linear infinite;
+}
+
+@keyframes voice-pulse {
+  0% {
+    box-shadow: var(--shadow-chrome-sm), 0 0 0 0 color-mix(in srgb, var(--neg-dot) 45%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: var(--shadow-chrome-sm), 0 0 0 10px color-mix(in srgb, var(--neg-dot) 0%, transparent);
+  }
+}
+
+@keyframes voice-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* No pulse: a steady ring says "recording" instead. */
+@media (prefers-reduced-motion: reduce) {
+  .voice-btn.is-recording {
+    animation: none;
+    box-shadow: var(--shadow-chrome-sm), 0 0 0 3px color-mix(in srgb, var(--neg-dot) 35%, transparent);
+  }
+}
+
 /* ---------- card ---------- */
 
 .card {
@@ -1872,10 +1918,15 @@ tr:hover .row-del,
     fade var(--dur-fade) var(--ease-out-quick);
 }
 
+/* A wrapping toast (e.g. a voice transcript) reads better as a rounded box than a pill. */
+.toast.is-long {
+  border-radius: 18px;
+}
+
 /* ---------- phone ---------- */
 
 @media (max-width: 619px) {
-  /* The top bar collapses to a small date pill and the add button. */
+  /* The top bar collapses to a small date pill and the round action buttons. */
   .topbar {
     padding-left: max(12px, env(safe-area-inset-left));
     padding-right: max(12px, env(safe-area-inset-right));
@@ -1888,6 +1939,10 @@ tr:hover .row-del,
     gap: 6px;
     padding: 7px 12px;
     border-radius: 999px;
+  }
+
+  .topbar-actions {
+    gap: 8px;
   }
 
   .topbar h1 {

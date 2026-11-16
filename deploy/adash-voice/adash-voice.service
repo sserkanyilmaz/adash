@@ -1,0 +1,22 @@
+[Unit]
+Description=adash-voice: adash.example mikrofonu icin konusma->yazi->bot botu gecidi (172.17.0.1:4323)
+After=network-online.target docker.service
+Wants=docker.service
+
+[Service]
+# faster-whisper `home` kullanicisinin site-packages'inda kurulu.
+User=home
+ExecStart=/usr/bin/python3 -u /opt/adash-voice/adash_voice.py
+# VOICE_KEY (adash ile ortak), VOICE_HOOK_FILE (bot webhook adresi, gizli)
+EnvironmentFile=/etc/adash-voice.env
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+# torch/dill need a writable temp dir at import time.
+PrivateTmp=yes
+ReadWritePaths=/home/home/.cache/huggingface
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

@@ -292,3 +292,12 @@ adash.on('change', async (e) => {
 });
 render();
 ```
+
+## 6. Voice commands (`/api/voice`)
+
+The mic button in the top bar records audio and posts it to `POST /api/voice`. The server forwards it to an external voice service, which transcribes it and hands the text to the bot. There is no CLI command (`adash api` sends JSON only); use curl if you need it.
+
+- `GET /api/voice` returns `{enabled, httpsUrl}`. `enabled` is true when the server has `ADASH_VOICE_URL`. `httpsUrl` is `ADASH_HTTPS_URL` or `null`; browsers allow the microphone only on https or localhost.
+- `POST /api/voice` takes raw audio bytes (max 10 MB) with an `audio/*` Content-Type, e.g. `curl -X POST -H 'Content-Type: audio/wav' -H "Authorization: Bearer $ADASH_TOKEN" --data-binary @cmd.wav $ADASH_URL/api/voice`. It returns `{text, delivered, error?}`: `text` is the transcript (`""` if nothing was understood), `delivered` says whether the bot got it.
+- Errors: 415 for a non-audio type, 413 over the limit, 400 for an empty body, 503 when voice is not configured, 502 when the voice service fails or does not answer within 120 s.
+- Server env: `ADASH_VOICE_URL` (service endpoint), `ADASH_VOICE_KEY` (sent as `X-Voice-Key`), `ADASH_HTTPS_URL`.

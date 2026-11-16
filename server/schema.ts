@@ -294,6 +294,20 @@ const endpoints: EndpointSpec[] = [
   },
   {
     method: 'GET',
+    path: '/api/voice',
+    description: 'Whether voice commands are configured (ADASH_VOICE_URL) and the https address of the dashboard (ADASH_HTTPS_URL; browsers allow the microphone only on https).',
+    returns: '{enabled, httpsUrl: string|null}',
+  },
+  {
+    method: 'POST',
+    path: '/api/voice',
+    description:
+      'Voice command. Body = raw audio bytes (max 10MB) with an audio/* Content-Type (audio/webm, audio/ogg, audio/mp4, audio/wav, audio/mpeg; parameters such as ;codecs=opus allowed). The server forwards it to the voice service, which transcribes it and hands the text to the bot. 503 when not configured, 502 when the voice service fails or times out (120s).',
+    body: 'raw audio bytes',
+    returns: '{text, delivered, error?}',
+  },
+  {
+    method: 'GET',
     path: '/api/events',
     description:
       'Server-Sent Events. Each mutation emits `event: change` with data {kind:"widget"|"layout"|"delete", id, ids?}. Heartbeat comment ": ping" every 25s.',

@@ -1,6 +1,7 @@
 import {
   UPLOAD_FORM_FIELD,
   UPLOAD_MAX_BYTES,
+  VOICE_MAX_BYTES,
   isUploadMimeType,
   type CreateWidgetBody,
   type ItemInput,
@@ -12,6 +13,8 @@ import {
   type OkResponse,
   type PreviewResponse,
   type UploadResponse,
+  type VoiceInfoResponse,
+  type VoiceResponse,
 } from '../../shared/types';
 
 const TOKEN_KEY = 'adash.token';
@@ -140,6 +143,14 @@ export function saveLayout(entries: LayoutItemInput[]): Promise<OkResponse> {
   return send<OkResponse>('PUT', '/api/layout', { body: entries, keepalive: true });
 }
 
+/** POST /api/voice: the recording goes up as raw bytes under its own audio/* type. */
+export function sendVoice(audio: Blob): Promise<VoiceResponse> {
+  if (audio.size > VOICE_MAX_BYTES) {
+    return Promise.reject(new ApiError(413, `Kayıt çok uzun (en fazla ${Math.round(VOICE_MAX_BYTES / 1024 / 1024)} MB)`));
+  }
+  return send<VoiceResponse>('POST', '/api/voice', { raw: audio });
+}
+
 const w = (id: string) => `/api/widgets/${encodeURIComponent(id)}`;
 
 export const api = {
@@ -152,6 +163,8 @@ export const api = {
   putLayout: saveLayout,
   uploadImage,
   fetchPreview,
+  voiceInfo: () => req<VoiceInfoResponse>('GET', '/api/voice'),
+  voice: sendVoice,
   addItem: (id: string, input: ItemInput) => req<AnyItem>('POST', `${w(id)}/items`, input),
   patchItem: (id: string, itemId: string, patch: ItemPatch) =>
     req<AnyItem>('PATCH', `${w(id)}/items/${encodeURIComponent(itemId)}`, patch),

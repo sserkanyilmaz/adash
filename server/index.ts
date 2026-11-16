@@ -24,10 +24,16 @@ export function start() {
   const token = process.env.ADASH_TOKEN || undefined;
   // HOST unset = all interfaces (needed for Docker / phone on the LAN); HOST=127.0.0.1 = this machine only.
   const hostname = process.env.HOST || undefined;
-  const adash = createApp({ dbPath, token });
+  // Voice is on only with ADASH_VOICE_URL; ADASH_HTTPS_URL is reported either way (the mic needs https).
+  const voice = {
+    url: process.env.ADASH_VOICE_URL || undefined,
+    key: process.env.ADASH_VOICE_KEY || undefined,
+    httpsUrl: process.env.ADASH_HTTPS_URL || undefined,
+  };
+  const adash = createApp({ dbPath, token, voice });
   const server = serve({ fetch: adash.app.fetch, port, hostname }, (info) => {
     console.log(
-      `[adash] listening on http://localhost:${info.port}  db=${dbPath}  auth=${token ? 'on' : 'off'}`,
+      `[adash] listening on http://localhost:${info.port}  db=${dbPath}  auth=${token ? 'on' : 'off'}  voice=${voice.url ? 'on' : 'off'}`,
     );
   });
   const shutdown = () => {

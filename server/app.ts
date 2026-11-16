@@ -23,10 +23,12 @@ import {
   UPLOAD_FORM_FIELD,
   UPLOAD_MAX_BYTES,
   UPLOAD_MIME_TYPES,
+  VOICE_MAX_BYTES,
   WIDGET_ID_PATTERN,
   WIDGET_TYPES,
   isRowWidgetType,
   isUploadMimeType,
+  isVoiceMimeType,
   isWidgetType,
   type AnyItem,
   type ChangeEvent,
@@ -39,6 +41,7 @@ import { Store } from './db';
 import { createPreviewer, type PreviewOptions } from './preview';
 import { buildSchema } from './schema';
 import { readUpload, sniffImageType, storeUpload } from './uploads';
+import { createVoice, type VoiceOptions } from './voice';
 import {
   HttpError,
   bad,
@@ -74,6 +77,8 @@ export interface AppOptions {
   uploadsDir?: string;
   /** Overrides for GET /api/preview (tests use a short timeout). */
   preview?: PreviewOptions;
+  /** Voice command forwarding (POST /api/voice). Without `url`, voice is off. */
+  voice?: VoiceOptions;
 }
 
 export type ChangeListener = (e: ChangeEvent) => void;
@@ -189,6 +194,7 @@ export function createApp(opts: AppOptions) {
   const webDist = resolve(opts.webDist ?? DEFAULT_WEB_DIST);
   const heartbeatMs = opts.heartbeatMs ?? SSE_HEARTBEAT_MS;
   const preview = createPreviewer(opts.preview);
+  const voice = createVoice(opts.voice);
   let uploadsDir = opts.uploadsDir ?? (opts.dbPath === ':memory:' ? undefined : join(dirname(resolve(opts.dbPath)), 'uploads'));
   const getUploadsDir = (): string => (uploadsDir ??= mkdtempSync(join(tmpdir(), 'adash-uploads-')));
   const app = new Hono();
@@ -221,7 +227,13 @@ export function createApp(opts: AppOptions) {
     // preflight, which this server never answers with CORS headers.
     // POST /api/uploads instead takes an image/* type (also preflighted) or
     // multipart (simple, so it additionally gets an origin check).
-    if (m === 'POST' && c.req.path === '/api/uploads') {
+    // POST /api/voice takes raw audio/* bytes; an audio type is not CORS-simple,
+    // so a cross-site page cannot send one without the preflight either.
+    if (m === 'POST' && c.req.path === '/api/voice') {
+      if (!isVoiceMimeType(c.req.header('content-type'))) {
+        return c.json({ error: 'Content-Type must be an audio/* type (audio/webm, audio/ogg, audio/mp4, audio/wav, audio/mpeg)' }, 415);
+      }
+    } else if (m === 'POST' && c.req.path === '/api/uploads') {
       const t = mediaType(c.req.header('content-type'));
       if (t === 'multipart/form-data') {
         if (isCrossSite(c)) return c.json({ error: 'cross-site upload rejected' }, 403);
@@ -243,7 +255,15 @@ export function createApp(opts: AppOptions) {
     maxSize: UPLOAD_MAX_BYTES + 64 * 1024,
     onError: (c) => c.json({ error: `upload too large (max ${UPLOAD_MAX_BYTES} bytes)` }, 413),
   });
-  app.use('/api/*', (c, next) => (c.req.path === '/api/uploads' ? uploadLimit(c, next) : jsonLimit(c, next)));
+  const voiceLimit = bodyLimit({
+    maxSize: VOICE_MAX_BYTES,
+    onError: (c) => c.json({ error: `recording too large (max ${VOICE_MAX_BYTES} bytes)` }, 413),
+  });
+  app.use('/api/*', (c, next) => {
+    if (c.req.path === '/api/uploads') return uploadLimit(c, next);
+    if (c.req.path === '/api/voice') return voiceLimit(c, next);
+    return jsonLimit(c, next);
+  });
 
   app.get('/api/health', (c) => c.json({ ok: true }));
   app.get('/api/schema', (c) => c.json(buildSchema(Boolean(token))));
@@ -418,6 +438,20 @@ export function createApp(opts: AppOptions) {
       'Cache-Control': 'public, max-age=31536000, immutable',
       'Content-Security-Policy': "default-src 'none'; sandbox",
     });
+  });
+
+  // --- voice -----------------------------------------------------------------
+
+  app.get('/api/voice', (c) => c.json(voice.info()));
+
+  app.post('/api/voice', async (c) => {
+    if (!voice.enabled) return c.json({ error: 'voice is not configured (ADASH_VOICE_URL)' }, 503);
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    if (!bytes.length) bad('empty recording');
+    if (bytes.length > VOICE_MAX_BYTES) throw new HttpError(413, `recording too large (max ${VOICE_MAX_BYTES} bytes)`);
+    // The middleware already checked it is audio/*; forward it verbatim (codecs parameter included).
+    const ct = (c.req.header('content-type') ?? '').trim();
+    return c.json(await voice.forward(bytes, ct, c.req.raw.signal));
   });
 
   // --- preview ---------------------------------------------------------------

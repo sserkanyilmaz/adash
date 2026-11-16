@@ -5,11 +5,14 @@ import { useDashboard } from './useDashboard';
 import { Board, type BoardHandle } from './canvas/Board';
 import { PageZoomPill, lockViewportMeta } from './components/PageZoomPill';
 import { usePresence } from './components/usePresence';
+import { VoiceButton, type ToastOptions } from './components/VoiceButton';
 import { UndoDeleteContext } from './undoDelete';
 
 const DAYS = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
 /** How long a delete can be undone before the DELETE request is sent. */
 const UNDO_MS = 5000;
+/** Toasts longer than this wrap, so they get a rounded box instead of a pill. */
+const TOAST_LONG_CHARS = 60;
 
 adoptTokenFromUrl();
 lockViewportMeta();
@@ -40,7 +43,11 @@ interface PendingDelete {
 export function App() {
   const [toast, setToast] = useState<Toast | null>(null);
   const [askToken, setAskToken] = useState(false);
-  const notify = useCallback((text: string) => setToast({ id: Date.now(), text, ms: 4200 }), []);
+  const showToast = useCallback(
+    (text: string, opts: ToastOptions = {}) => setToast({ id: Date.now(), text, ms: opts.ms ?? 4200, action: opts.action }),
+    [],
+  );
+  const notify = useCallback((text: string) => showToast(text), [showToast]);
   const onError = useCallback((msg: string, status: number) => {
     if (status === 401) {
       setAskToken(true);
@@ -173,6 +180,7 @@ export function App() {
               Çevrimdışı
             </span>
           )}
+          <VoiceButton onToast={showToast} onError={onError} />
           <button
             type="button"
             className="btn-material round"
@@ -205,7 +213,7 @@ export function App() {
       <PageZoomPill />
       <div className="toast-host" aria-live="polite">
         {toast && (
-          <div key={toast.id} className={`toast ${toast.action ? 'has-action' : ''}`}>
+          <div key={toast.id} className={`toast ${toast.action ? 'has-action' : ''} ${toast.text.length > TOAST_LONG_CHARS ? 'is-long' : ''}`}>
             <span>{toast.text}</span>
             {toast.action && (
               <button type="button" className="toast-action" onClick={toast.action.run}>

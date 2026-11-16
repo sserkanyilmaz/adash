@@ -196,7 +196,7 @@ export const ITEM_ID_LENGTH = 8;
 export const DEFAULT_PORT = 4321;
 export const DEFAULT_DB_PATH = './data/adash.db';
 export const DEFAULT_CLI_URL = 'http://localhost:4321';
-/** Max accepted JSON request body (bytes). Larger bodies -> 413 {error}. Uploads have UPLOAD_MAX_BYTES. */
+/** Max accepted JSON request body (bytes). Larger bodies -> 413 {error}. Uploads have UPLOAD_MAX_BYTES, voice VOICE_MAX_BYTES. */
 export const BODY_LIMIT_BYTES = 1024 * 1024;
 
 export const SSE_EVENT_NAME = 'change';
@@ -739,6 +739,40 @@ export interface UploadResponse {
   url: string;
   bytes: number;
   type: UploadMimeType;
+}
+
+// ---------------------------------------------------------------------------
+// Voice command (GET/POST /api/voice): audio is forwarded to an external
+// voice service (ADASH_VOICE_URL) that transcribes it and hands it to a bot.
+// ---------------------------------------------------------------------------
+
+/** Max accepted recording (bytes) on POST /api/voice. Larger -> 413. */
+export const VOICE_MAX_BYTES = 10 * 1024 * 1024;
+/** How long the server waits for the voice service before answering 502. */
+export const VOICE_TIMEOUT_MS = 120_000;
+/** Types the web client records in; the server accepts any audio/* type. */
+export const VOICE_MIME_TYPES = ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/wav', 'audio/mpeg'] as const;
+
+/** True for a bare or parameterised audio/* media type ("audio/webm;codecs=opus"). */
+export function isVoiceMimeType(v: unknown): boolean {
+  return typeof v === 'string' && /^audio\/[a-z0-9][a-z0-9.+-]*\s*(;|$)/i.test(v.trim());
+}
+
+/** GET /api/voice -> 200. */
+export interface VoiceInfoResponse {
+  /** True when ADASH_VOICE_URL is set. */
+  enabled: boolean;
+  /** ADASH_HTTPS_URL: where the dashboard is reachable over https (the mic needs a secure context). */
+  httpsUrl: string | null;
+}
+
+/** POST /api/voice -> 200 (the voice service's answer, passed through). */
+export interface VoiceResponse {
+  /** Transcript; "" when nothing was understood. */
+  text: string;
+  /** Whether the bot received the text. */
+  delivered: boolean;
+  error?: string;
 }
 
 // ---------------------------------------------------------------------------

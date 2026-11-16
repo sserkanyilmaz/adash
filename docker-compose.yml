@@ -6,6 +6,11 @@ services:
     environment:
       - ADASH_DB=/data/adash.db
       - ADASH_TOKEN=${ADASH_TOKEN:-}   # set in .env (deploy environment); empty = no auth
+      - ADASH_VOICE_URL=${ADASH_VOICE_URL:-}   # voice service endpoint; empty = mic button hidden
+      - ADASH_VOICE_KEY=${ADASH_VOICE_KEY:-}   # sent to the voice service as X-Voice-Key
+      - ADASH_HTTPS_URL=${ADASH_HTTPS_URL:-}   # https address of the dashboard (the mic needs https)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # lets ADASH_VOICE_URL point at a service on the host
     volumes:
       - adash-data:/data   # adash.db + uploads/ (photos)
     restart: unless-stopped
