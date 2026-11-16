@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,6 +8,8 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { isHttpUrl, toEmbed } from '../shared/embed';
 import {
+  ACTOR_HEADER,
+  ACTOR_PATTERN,
   BODY_LIMIT_BYTES,
   DEFAULT_CONFIG,
   DEFAULT_DATA,
@@ -199,6 +202,18 @@ export function createApp(opts: AppOptions) {
   const getUploadsDir = (): string => (uploadsDir ??= mkdtempSync(join(tmpdir(), 'adash-uploads-')));
   const app = new Hono();
 
+  // Change events carry the writer's X-Adash-Actor (if any). The actor rides an
+  // AsyncLocalStorage so emit sites deep in helpers need no request argument.
+  const actorCtx = new AsyncLocalStorage<string | undefined>();
+  const emit = (e: ChangeEvent) => {
+    const actor = actorCtx.getStore();
+    bus.emit(actor ? { ...e, actor } : e);
+  };
+  app.use('/api/*', (c, next) => {
+    const raw = (c.req.header(ACTOR_HEADER) ?? '').trim().toLowerCase();
+    return actorCtx.run(ACTOR_PATTERN.test(raw) ? raw : undefined, next);
+  });
+
   const mustGet = (id: string): Widget => {
     if (!WIDGET_ID_PATTERN.test(id)) throw new HttpError(400, `invalid widget id: ${id}`);
     const w = store.get(id);
@@ -318,7 +333,7 @@ export function createApp(opts: AppOptions) {
     const ts = now();
     const widget = { id, type, title, x, y, w, h, z, config, data, createdAt: ts, updatedAt: ts } as unknown as Widget;
     store.insert(widget);
-    bus.emit({ kind: 'widget', id });
+    emit({ kind: 'widget', id });
     return c.json(widget, 201);
   });
 
@@ -353,14 +368,14 @@ export function createApp(opts: AppOptions) {
     next.updatedAt = now();
     const widget = next as unknown as Widget;
     store.update(widget);
-    bus.emit({ kind: 'widget', id: cur.id });
+    emit({ kind: 'widget', id: cur.id });
     return c.json(widget);
   });
 
   app.delete('/api/widgets/:id', (c) => {
     const w = mustGet(c.req.param('id'));
     store.delete(w.id);
-    bus.emit({ kind: 'delete', id: w.id });
+    emit({ kind: 'delete', id: w.id });
     return c.json({ ok: true });
   });
 
@@ -389,7 +404,7 @@ export function createApp(opts: AppOptions) {
     const entries = [...byId.values()];
     if (entries.length) {
       store.updateLayout(entries, now());
-      bus.emit({ kind: 'layout', id: '*', ids: entries.map((e) => e.id) });
+      emit({ kind: 'layout', id: '*', ids: entries.map((e) => e.id) });
     }
     return c.json({ ok: true });
   });
@@ -475,7 +490,7 @@ export function createApp(opts: AppOptions) {
   const saveItems = (w: Widget, items: AnyItem[]) => {
     const widget = { ...w, data: { ...(w.data as unknown as Obj), items }, updatedAt: now() } as Widget;
     store.update(widget);
-    bus.emit({ kind: 'widget', id: w.id });
+    emit({ kind: 'widget', id: w.id });
   };
 
   const itemIndex = (items: AnyItem[], itemId: string): number => {

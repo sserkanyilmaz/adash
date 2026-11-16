@@ -818,7 +818,19 @@ export interface ChangeEvent {
   kind: ChangeKind;
   id: WidgetId | '*';
   ids?: WidgetId[];
+  /**
+   * Who made the change, when the request named itself with the
+   * `X-Adash-Actor` header (the bot gateway sends "bot"). Absent for the
+   * web UI and plain CLI calls. The voice pill uses it to show bot progress.
+   */
+  actor?: string;
 }
+
+/** Request header naming the writer; echoed as ChangeEvent.actor. */
+export const ACTOR_HEADER = 'X-Adash-Actor';
+export const ACTOR_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+/** Browser-side CustomEvent fired for every SSE change (detail: ChangeEvent). */
+export const CHANGE_DOM_EVENT = 'adash:change';
 
 // ---------------------------------------------------------------------------
 // GET /api/schema (self-discovery for agents)

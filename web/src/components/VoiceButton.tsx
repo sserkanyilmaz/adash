@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { VoiceInfoResponse, VoiceResponse } from '../../../shared/types';
+import { CHANGE_DOM_EVENT, type ChangeEvent, type VoiceInfoResponse } from '../../../shared/types';
 import { ApiError, api, getToken } from '../api';
 
 /** Recorder formats in order of preference; the first one the browser supports wins. */
@@ -8,15 +8,39 @@ const RECORD_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audi
 const MAX_RECORD_MS = 90_000;
 /** Shorter recordings are treated as a misclick and dropped silently. */
 const MIN_RECORD_MS = 400;
-/** Transcripts longer than this are cut in the toast. */
-const TOAST_TEXT_MAX = 140;
-const SUCCESS_TOAST_MS = 6000;
+/** With no board write from the bot for this long, the run counts as unanswered. */
+const BOT_TIMEOUT_MS = 5 * 60_000;
+/** The bot is "done" once its writes have been quiet for this long. */
+const BOT_QUIET_MS = 8000;
+/** How long the finished / failed pill stays before it folds back to the mic. */
+const DONE_LINGER_MS = 12_000;
+const FAIL_LINGER_MS = 15_000;
 
-export type VoicePhase = 'idle' | 'recording' | 'sending';
+/**
+ * idle -> recording -> sending (upload + speech-to-text) -> working (bot has
+ * the text) -> writing (bot is changing the board) -> done. `failed` can
+ * follow sending or working.
+ */
+export type VoicePhase = 'idle' | 'recording' | 'sending' | 'working' | 'writing' | 'done' | 'failed';
 
 export interface ToastOptions {
   ms?: number;
   action?: { label: string; run: () => void };
+}
+
+/** Which step broke, for the step list. */
+type FailAt = 'send' | 'transcribe' | 'deliver' | 'bot';
+
+interface Run {
+  /** Transcript, once known. */
+  text: string;
+  failAt?: FailAt;
+  failText?: string;
+  /** Board writes seen from the bot. */
+  changes: number;
+  /** Last widget the bot touched (title resolved when shown). */
+  lastId?: string;
+  lastDeleted?: boolean;
 }
 
 interface Recording {
@@ -29,7 +53,11 @@ interface Recording {
   cancelled: boolean;
   /** stop() already ran; a second click before onstop must not stop (or restart) twice. */
   stopping: boolean;
+  /** Stops the input level meter. */
+  stopMeter: () => void;
 }
+
+const EMPTY_RUN: Run = { text: '', changes: 0 };
 
 function pickRecordType(): string | undefined {
   if (typeof MediaRecorder.isTypeSupported !== 'function') return undefined;
@@ -40,27 +68,95 @@ function stopTracks(stream: MediaStream): void {
   for (const t of stream.getTracks()) t.stop();
 }
 
-function quote(text: string): string {
-  const t = text.trim();
-  return `“${t.length > TOAST_TEXT_MAX ? `${t.slice(0, TOAST_TEXT_MAX - 1).trimEnd()}…` : t}”`;
+function clock(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
 /**
- * Record -> POST /api/voice -> toast. `info` stays null until GET /api/voice
- * answers (the button renders nothing until it says enabled).
+ * Drives `--lvl` (0..1) on `el` from the mic's loudness, so the ring around the
+ * button moves with the voice. Returns a stop function. Silent no-op when the
+ * browser has no AudioContext or the user prefers reduced motion.
+ */
+function startMeter(stream: MediaStream, el: HTMLElement | null): () => void {
+  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!el || !Ctx || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return () => {};
+  let ctx: AudioContext;
+  let raf = 0;
+  try {
+    ctx = new Ctx();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 256;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    const buf = new Uint8Array(analyser.fftSize);
+    let smooth = 0;
+    const tick = () => {
+      analyser.getByteTimeDomainData(buf);
+      let peak = 0;
+      for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+      smooth = Math.max(peak / 128, smooth * 0.86);
+      el.style.setProperty('--lvl', Math.min(1, smooth * 1.8).toFixed(3));
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+  } catch {
+    return () => {};
+  }
+  return () => {
+    cancelAnimationFrame(raf);
+    el.style.removeProperty('--lvl');
+    void ctx.close().catch(() => {});
+  };
+}
+
+/**
+ * Record -> POST /api/voice -> follow the bot. `info` stays null until
+ * GET /api/voice answers (the button renders nothing until it says enabled).
  */
 export function useVoiceCommand(
   onToast: (text: string, opts?: ToastOptions) => void,
   onError: (msg: string, status: number) => void,
+  meterEl: { current: HTMLElement | null },
 ) {
   const [info, setInfo] = useState<VoiceInfoResponse | null>(null);
-  const [phase, setPhase] = useState<VoicePhase>('idle');
+  const [phase, setPhaseState] = useState<VoicePhase>('idle');
+  const [run, setRun] = useState<Run>(EMPTY_RUN);
+  /** When the current phase began (drives the clock in the pill). */
+  const [since, setSince] = useState(0);
+  const [now, setNow] = useState(0);
+  const phaseRef = useRef<VoicePhase>('idle');
   const rec = useRef<Recording | null>(null);
   /** getUserMedia is pending (the permission prompt may be open): ignore further clicks. */
   const starting = useRef(false);
   const mounted = useRef(true);
+  /** One timer at a time: bot timeout, bot quiet, or the linger before folding. */
+  const timer = useRef(0);
+  /** Bumped on each new recording; late answers of an older run are ignored. */
+  const runId = useRef(0);
   const cb = useRef({ onToast, onError });
   cb.current = { onToast, onError };
+
+  const setPhase = useCallback((p: VoicePhase) => {
+    phaseRef.current = p;
+    const t = Date.now();
+    setSince(t);
+    setNow(t);
+    setPhaseState(p);
+  }, []);
+
+  const after = useCallback((ms: number, fn: () => void) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(fn, ms);
+  }, []);
+
+  const finish = useCallback(
+    (p: 'done' | 'failed', patch: Partial<Run> = {}) => {
+      setRun((r) => ({ ...r, ...patch }));
+      setPhase(p);
+      after(p === 'done' ? DONE_LINGER_MS : FAIL_LINGER_MS, () => setPhase('idle'));
+    },
+    [after, setPhase],
+  );
 
   useEffect(() => {
     mounted.current = true;
@@ -72,10 +168,12 @@ export function useVoiceCommand(
       });
     return () => {
       mounted.current = false;
+      window.clearTimeout(timer.current);
       const r = rec.current;
       if (r) {
         r.cancelled = true;
         window.clearTimeout(r.timer);
+        r.stopMeter();
         if (r.recorder.state !== 'inactive') r.recorder.stop();
         stopTracks(r.stream);
         rec.current = null;
@@ -83,36 +181,72 @@ export function useVoiceCommand(
     };
   }, []);
 
-  const upload = useCallback(async (audio: Blob) => {
-    setPhase('sending');
-    try {
-      const res: VoiceResponse = await api.voice(audio);
-      const { onToast: toast } = cb.current;
-      if (!res.text.trim()) toast('Ses anlaşılmadı, tekrar dene');
-      else if (!res.delivered) toast(`Yazıya çevrildi ama bota ulaşmadı: ${quote(res.text)}`, { ms: SUCCESS_TOAST_MS });
-      else toast(`bota gitti: ${quote(res.text)}`, { ms: SUCCESS_TOAST_MS });
-    } catch (e) {
-      cb.current.onError(e instanceof Error ? e.message : String(e), e instanceof ApiError ? e.status : 0);
-    } finally {
-      if (mounted.current) setPhase('idle');
-    }
-  }, []);
+  // The clock in the pill.
+  const ticking = phase === 'recording' || phase === 'sending' || phase === 'working';
+  useEffect(() => {
+    if (!ticking) return;
+    const t = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(t);
+  }, [ticking]);
+
+  // Board writes that name an actor come from the bot gateway: that is the bot working.
+  useEffect(() => {
+    const onChange = (ev: Event) => {
+      const e = (ev as CustomEvent<ChangeEvent>).detail;
+      if (!e?.actor) return;
+      if (phaseRef.current !== 'working' && phaseRef.current !== 'writing') return;
+      const id = e.id !== '*' ? e.id : e.ids?.[0];
+      setRun((r) => ({ ...r, changes: r.changes + 1, lastId: id ?? r.lastId, lastDeleted: e.kind === 'delete' }));
+      if (phaseRef.current === 'working') setPhase('writing');
+      after(BOT_QUIET_MS, () => finish('done'));
+    };
+    window.addEventListener(CHANGE_DOM_EVENT, onChange);
+    return () => window.removeEventListener(CHANGE_DOM_EVENT, onChange);
+  }, [after, finish, setPhase]);
+
+  const upload = useCallback(
+    async (audio: Blob) => {
+      const id = runId.current;
+      setRun(EMPTY_RUN);
+      setPhase('sending');
+      try {
+        const res = await api.voice(audio);
+        if (!mounted.current || id !== runId.current) return;
+        const text = res.text.trim();
+        if (!text) return finish('failed', { failAt: 'transcribe', failText: 'Ses anlaşılmadı, tekrar dene' });
+        if (!res.delivered) return finish('failed', { text, failAt: 'deliver', failText: "bota ulaşmadı" });
+        setRun({ text, changes: 0 });
+        setPhase('working');
+        after(BOT_TIMEOUT_MS, () => finish('failed', { failAt: 'bot', failText: "bottan yanıt gelmedi" }));
+      } catch (e) {
+        if (!mounted.current || id !== runId.current) return;
+        // 401 opens the token sheet through the app's error path.
+        cb.current.onError(e instanceof Error ? e.message : String(e), e instanceof ApiError ? e.status : 0);
+        finish('failed', { failAt: 'send', failText: 'Gönderilemedi' });
+      }
+    },
+    [after, finish, setPhase],
+  );
 
   /** Ends the current recording; `send` false throws the audio away. */
-  const stop = useCallback((send: boolean) => {
-    const r = rec.current;
-    if (!r || r.stopping) return;
-    r.stopping = true;
-    r.cancelled = !send;
-    window.clearTimeout(r.timer);
-    if (r.recorder.state !== 'inactive') r.recorder.stop();
-    else {
-      // Already stopped (recorder error): make sure the mic is released.
-      stopTracks(r.stream);
-      rec.current = null;
-      setPhase('idle');
-    }
-  }, []);
+  const stop = useCallback(
+    (send: boolean) => {
+      const r = rec.current;
+      if (!r || r.stopping) return;
+      r.stopping = true;
+      r.cancelled = !send;
+      window.clearTimeout(r.timer);
+      r.stopMeter();
+      if (r.recorder.state !== 'inactive') r.recorder.stop();
+      else {
+        // Already stopped (recorder error): make sure the mic is released.
+        stopTracks(r.stream);
+        rec.current = null;
+        setPhase('idle');
+      }
+    },
+    [setPhase],
+  );
 
   const start = useCallback(async () => {
     const { onToast: toast } = cb.current;
@@ -161,6 +295,9 @@ export function useVoiceCommand(
       toast('Bu tarayıcı ses kaydını desteklemiyor');
       return;
     }
+    // A new recording replaces whatever run the pill was still showing.
+    runId.current++;
+    window.clearTimeout(timer.current);
     const r: Recording = {
       recorder,
       stream,
@@ -169,12 +306,14 @@ export function useVoiceCommand(
       timer: window.setTimeout(() => stop(true), MAX_RECORD_MS),
       cancelled: false,
       stopping: false,
+      stopMeter: startMeter(stream, meterEl.current),
     };
     recorder.ondataavailable = (ev) => {
       if (ev.data.size) r.chunks.push(ev.data);
     };
     recorder.onstop = () => {
       stopTracks(stream);
+      r.stopMeter();
       window.clearTimeout(r.timer);
       if (rec.current === r) rec.current = null;
       const tooShort = performance.now() - r.startedAt < MIN_RECORD_MS;
@@ -189,14 +328,22 @@ export function useVoiceCommand(
     recorder.onerror = () => stop(false);
     rec.current = r;
     recorder.start();
+    setRun(EMPTY_RUN);
     setPhase('recording');
-  }, [info, stop, upload]);
+  }, [info, meterEl, setPhase, stop, upload]);
 
   const toggle = useCallback(() => {
-    if (phase === 'sending' || starting.current) return;
+    if (phaseRef.current === 'sending' || starting.current) return;
     if (rec.current) stop(true);
     else void start();
-  }, [phase, start, stop]);
+  }, [start, stop]);
+
+  /** Folds a finished / failed pill back to the mic. */
+  const dismiss = useCallback(() => {
+    if (phaseRef.current !== 'done' && phaseRef.current !== 'failed') return;
+    window.clearTimeout(timer.current);
+    setPhase('idle');
+  }, [setPhase]);
 
   // Escape while recording cancels without sending (and does not reach the board).
   useEffect(() => {
@@ -211,49 +358,189 @@ export function useVoiceCommand(
     return () => window.removeEventListener('keydown', onKey, true);
   }, [phase, stop]);
 
-  return { enabled: !!info?.enabled, phase, toggle };
+  return { enabled: !!info?.enabled, phase, run, elapsed: Math.max(0, now - since), toggle, dismiss };
 }
 
-const LABELS: Record<VoicePhase, string> = {
+type StepState = 'pending' | 'active' | 'done' | 'failed';
+
+interface Step {
+  state: StepState;
+  label: string;
+  detail?: string;
+}
+
+const ORDER: VoicePhase[] = ['idle', 'recording', 'sending', 'working', 'writing', 'done'];
+
+/** The five lines of the status panel for the current phase. */
+function buildSteps(phase: VoicePhase, run: Run, elapsed: number, lastTitle: string | undefined): Step[] {
+  const failIdx = run.failAt ? { send: 0, transcribe: 1, deliver: 2, bot: 3 }[run.failAt] : -1;
+  // Index of the step that is in progress (failed runs stop at failIdx).
+  const at = phase === 'failed' ? failIdx : ORDER.indexOf(phase) - 1;
+  const state = (i: number): StepState => {
+    if (phase === 'failed') return i < failIdx ? 'done' : i === failIdx ? 'failed' : 'pending';
+    if (phase === 'done') return 'done';
+    // While sending, upload and transcription are one request: step 0 is done, step 1 is active.
+    const cur = phase === 'sending' ? 1 : phase === 'working' ? 3 : phase === 'writing' ? 4 : at;
+    return i < cur ? 'done' : i === cur ? 'active' : 'pending';
+  };
+  const failed = (i: number) => (phase === 'failed' && i === failIdx ? run.failText : undefined);
+  const s1 = state(1);
+  const s3 = state(3);
+  const s4 = state(4);
+  return [
+    { state: state(0), label: failed(0) ?? (phase === 'recording' ? 'Dinliyorum' : 'Ses alındı') },
+    {
+      state: s1,
+      label: failed(1) ?? (s1 === 'active' ? 'Yazıya çevriliyor' : s1 === 'pending' ? 'Yazıya çevrilecek' : 'Yazıya çevrildi'),
+      detail: run.text ? `“${run.text}”` : undefined,
+    },
+    { state: state(2), label: failed(2) ?? (state(2) === 'pending' ? "bota iletilecek" : "bota iletildi") },
+    {
+      state: s3,
+      label: failed(3) ?? (s3 === 'done' ? 'Bot çalıştı' : s3 === 'pending' ? 'Bot çalışacak' : 'Bot çalışıyor'),
+      detail: s3 === 'active' ? clock(elapsed) : undefined,
+    },
+    {
+      state: s4,
+      label: s4 === 'active' ? 'Panoya koyuyor' : s4 === 'done' ? (run.lastDeleted ? 'Panodan kaldırıldı' : 'Panoya kondu') : 'Panoya konacak',
+      detail:
+        s4 === 'pending' ? undefined : [lastTitle, run.changes > 1 ? `${run.changes} değişiklik` : ''].filter(Boolean).join(' · ') || undefined,
+    },
+  ];
+}
+
+function pillLabel(phase: VoicePhase, run: Run, elapsed: number): string {
+  switch (phase) {
+    case 'recording':
+      return `Dinliyorum ${clock(elapsed)}`;
+    case 'sending':
+      return `Yazıya çevriliyor ${clock(elapsed)}`;
+    case 'working':
+      return `Bot çalışıyor ${clock(elapsed)}`;
+    case 'writing':
+      return 'Bot panoya koyuyor';
+    case 'done':
+      return 'Yapıldı';
+    case 'failed':
+      return run.failText ?? 'Olmadı';
+    default:
+      return '';
+  }
+}
+
+const TITLES: Record<VoicePhase, string> = {
   idle: "Sesli komut (bota gider)",
-  recording: 'Kaydı bitir ve gönder',
-  sending: 'Gönderiliyor',
+  recording: 'Kaydı bitir ve gönder (Esc: iptal)',
+  sending: 'Yazıya çevriliyor',
+  working: 'Bot çalışıyor; yeni komut için tıkla',
+  writing: 'Bot panoya koyuyor; yeni komut için tıkla',
+  done: 'Yapıldı; yeni komut için tıkla',
+  failed: 'Olmadı; tekrar denemek için tıkla',
 };
+
+function PhaseIcon({ phase }: { phase: VoicePhase }) {
+  if (phase === 'sending' || phase === 'working' || phase === 'writing') return <span className="voice-spinner" aria-hidden="true" />;
+  if (phase === 'recording') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+        <rect x="4" y="4" width="8" height="8" rx="2" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (phase === 'done') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M3 8.5l3.2 3.2L13 4.8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (phase === 'failed') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M8 3v6M8 12.4v.2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect x="5.25" y="1.5" width="5.5" height="8" rx="2.75" stroke="currentColor" strokeWidth="2" />
+      <path d="M2.75 7.5a5.25 5.25 0 0 0 10.5 0M8 12.75v1.75" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function StepMark({ state }: { state: StepState }) {
+  if (state === 'active') return <span className="voice-spinner small" aria-hidden="true" />;
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+      {state === 'done' && <path d="M3 7.4l2.6 2.6L11 4.4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />}
+      {state === 'failed' && <path d="M4 4l6 6M10 4l-6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />}
+      {state === 'pending' && <circle cx="7" cy="7" r="2" fill="currentColor" />}
+    </svg>
+  );
+}
 
 export function VoiceButton({
   onToast,
   onError,
+  titleOf,
 }: {
   onToast: (text: string, opts?: ToastOptions) => void;
   onError: (msg: string, status: number) => void;
+  /** Current title of a widget (to name what the bot put on the board). */
+  titleOf: (id: string) => string | undefined;
 }) {
-  const { enabled, phase, toggle } = useVoiceCommand(onToast, onError);
+  const btn = useRef<HTMLButtonElement>(null);
+  const { enabled, phase, run, elapsed, toggle, dismiss } = useVoiceCommand(onToast, onError, btn);
   if (!enabled) return null;
-  const label = LABELS[phase];
+  const label = pillLabel(phase, run, elapsed);
+  const lastTitle = run.lastId ? titleOf(run.lastId) || run.lastId : undefined;
   return (
-    <button
-      type="button"
-      className={`btn-material round voice-btn is-${phase}`}
-      aria-label={label}
-      title={label}
-      aria-pressed={phase === 'recording'}
-      aria-busy={phase === 'sending'}
-      disabled={phase === 'sending'}
-      onClick={toggle}
-    >
-      {phase === 'sending' ? (
-        <span className="voice-spinner" aria-hidden="true" />
-      ) : (
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <rect x="5.25" y="1.5" width="5.5" height="8" rx="2.75" stroke="currentColor" strokeWidth="2" />
-          <path
-            d="M2.75 7.5a5.25 5.25 0 0 0 10.5 0M8 12.75v1.75"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-          />
-        </svg>
+    <div className="voice">
+      <button
+        ref={btn}
+        type="button"
+        className={`btn-material voice-btn is-${phase} ${label ? 'has-label' : ''}`}
+        aria-label={label || TITLES.idle}
+        title={TITLES[phase]}
+        aria-pressed={phase === 'recording'}
+        aria-busy={phase === 'sending'}
+        disabled={phase === 'sending'}
+        onClick={toggle}
+      >
+        <span className="voice-icon">
+          <PhaseIcon phase={phase} />
+        </span>
+        <span className="voice-label-wrap" aria-hidden="true">
+          <span className="voice-label">{label}</span>
+        </span>
+      </button>
+      {phase !== 'idle' && (
+        <div className={`voice-panel is-${phase}`} role="status" aria-live="polite">
+          <ol className="voice-steps">
+            {buildSteps(phase, run, elapsed, lastTitle).map((s, i) => (
+              <li key={i} className={`voice-step is-${s.state}`}>
+                <span className="voice-mark">
+                  <StepMark state={s.state} />
+                </span>
+                <span className="voice-step-text">
+                  <span className="voice-step-label">{s.label}</span>
+                  {s.detail && <span className="voice-step-detail">{s.detail}</span>}
+                </span>
+              </li>
+            ))}
+          </ol>
+          <div className="voice-foot">
+            {phase === 'recording' && <span>Bitirmek için düğmeye bas · Esc iptal</span>}
+            {(phase === 'working' || phase === 'writing') && <span>Sayfayı kapatsan da Bot devam eder</span>}
+            {(phase === 'done' || phase === 'failed') && (
+              <button type="button" className="btn-text" onClick={dismiss}>
+                Kapat
+              </button>
+            )}
+          </div>
+        </div>
       )}
-    </button>
+    </div>
   );
 }

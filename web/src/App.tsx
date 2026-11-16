@@ -180,7 +180,7 @@ export function App() {
               Çevrimdışı
             </span>
           )}
-          <VoiceButton onToast={showToast} onError={onError} />
+          <VoiceButton onToast={showToast} onError={onError} titleOf={(id) => widgetsRef.current.find((w) => w.id === id)?.title} />
           <button
             type="button"
             className="btn-material round"

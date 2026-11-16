@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """adash-voice: adash.example mikrofonu için konuşma → yazı → bot geçidi (host servisi).
 
-Akış: adash sunucusu (docker) sesi buraya POST eder → faster-whisper (CPU) yazıya çevirir →
+Akış: adash sunucusu (docker) sesi buraya POST eder → faster-whisper (GPU, yoksa CPU) yazıya çevirir →
 metin bot kutusundaki botun webhook'una gider (LXD proxy device üzerinden) → bot `adash` ile panoya koyar.
 
 - POST /voice   gövde = ham ses (webm/ogg/mp4/wav), başlık X-Voice-Key. Cevap {text, delivered, error?}.
@@ -30,10 +30,27 @@ HOOK_FILE = os.environ.get("VOICE_HOOK_FILE", "")
 # Kutudaki adres 127.0.0.1:8800; host'tan LXD proxy device ile bu adrese çevrilir.
 HOOK_REWRITE = os.environ.get("VOICE_HOOK_REWRITE", "127.0.0.1:8800=127.0.0.1:18800")
 MAX_BODY = 10 * 1024 * 1024
-# Karışık Türkçe/İngilizce konuşma için ipucu; dil otomatik algılanır.
-PROMPT = os.environ.get("VOICE_PROMPT", "adash.example panosu: widget, sticky, todo, timer, sayaç, tablo, website, dashboard, Bot.")
+# Karışık Türkçe/İngilizce cümle örneği: model İngilizce terimleri Türkçe cümle içinde olduğu gibi yazar.
+PROMPT = os.environ.get(
+    "VOICE_PROMPT",
+    "Panoya bir timer koy. Dashboard'a website widget ekle, Hacker News olsun. Todo listesine yeni madde yaz, sticky note bırak, countdown sayacı kur.",
+)
 
-model = WhisperModel(MODEL_NAME, device="cpu", compute_type="int8", cpu_threads=int(os.environ.get("VOICE_THREADS", "6")))
+DEVICE = os.environ.get("VOICE_DEVICE", "cuda")
+
+
+def load_model() -> tuple[WhisperModel, str]:
+    """GPU first (under 1 s per command); CPU int8 if the GPU is missing or full (10-15 s)."""
+    if DEVICE == "cuda":
+        try:
+            m = WhisperModel(MODEL_NAME, device="cuda", compute_type=os.environ.get("VOICE_COMPUTE", "float16"))
+            return m, "cuda"
+        except Exception as exc:
+            print(f"cuda unavailable ({type(exc).__name__}), falling back to cpu", flush=True)
+    return WhisperModel(MODEL_NAME, device="cpu", compute_type="int8", cpu_threads=int(os.environ.get("VOICE_THREADS", "10"))), "cpu"
+
+
+model, RUNS_ON = load_model()
 lock = threading.Lock()
 
 
@@ -92,7 +109,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         if self.path == "/health":
-            return self.reply(200, {"ok": True, "model": MODEL_NAME, "hook": bool(hook_url())})
+            return self.reply(200, {"ok": True, "model": MODEL_NAME, "device": RUNS_ON, "hook": bool(hook_url())})
         self.reply(404, {"error": "not found"})
 
     def do_POST(self) -> None:

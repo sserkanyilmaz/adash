@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CHANGE_DOM_EVENT,
   SSE_EVENT_NAME,
   type ChangeEvent,
   type CreateWidgetBody,
@@ -162,6 +163,8 @@ export function useDashboard(onError: (msg: string, status: number) => void) {
       } catch {
         return;
       }
+      // Other parts of the UI (the voice pill) watch who is writing.
+      window.dispatchEvent(new CustomEvent(CHANGE_DOM_EVENT, { detail: data }));
       if (data.kind === 'delete') {
         latest.current.set(data.id, ++seq.current);
         drop(data.id);

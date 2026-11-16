@@ -171,3 +171,22 @@ describe('voice', () => {
     expect(eps.sort()).toEqual(['GET', 'POST']);
   });
 });
+
+describe('change event actor', () => {
+  it('echoes a valid X-Adash-Actor on change events and drops invalid ones', async () => {
+    const { app, bus, close } = createApp({ dbPath: ':memory:' });
+    const seen: unknown[] = [];
+    bus.subscribe((e) => seen.push(e));
+    const post = (actor?: string) =>
+      app.request('/api/widgets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(actor ? { 'X-Adash-Actor': actor } : {}) },
+        body: JSON.stringify({ type: 'sticky', title: 'x' }),
+      });
+    expect((await post('Bot')).status).toBe(201);
+    expect((await post('not valid!')).status).toBe(201);
+    expect((await post()).status).toBe(201);
+    close();
+    expect(seen.map((e) => (e as { actor?: string }).actor)).toEqual(['bot', undefined, undefined]);
+  });
+});
