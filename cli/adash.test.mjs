@@ -37,6 +37,7 @@ const WIDGETS = {
   bugun: widget('bugun', 'todo', { x: -300, y: -200, w: 300, h: 360, z: 3, data: { items: [{ id: 'k9x2a1b3', text: 'Süt al', done: false }] } }),
   foto: widget('foto', 'image', { x: 900, y: 40, w: 320, h: 240, z: 5, data: { src: '/uploads/0123456789abcdef0123456789abcdef.png' } }),
 };
+const BOARDS = [{ id: 'main', name: 'Ana Pano', pos: 0, widgets: 9, createdAt: '2026-11-12T00:00:00.000Z' }];
 const SCHEMA = {
   name: 'adash', version: 2, authRequired: false,
   canvas: { units: 'px', infinite: true, zOrder: 'higher-in-front', placementGap: 24, snap: 8 },
@@ -63,6 +64,10 @@ before(async () => {
         res.end(JSON.stringify(obj));
       };
       const m = req.url.match(/^\/api\/widgets\/([^/]+)(?:\/items(?:\/([^/]+))?)?$/);
+      if (req.url === '/api/boards' && req.method === 'GET') return send(200, BOARDS);
+      if (req.url === '/api/boards' && req.method === 'POST') return send(201, { id: body.id ?? 'okul', name: body.name, pos: 1, widgets: 0 });
+      if (req.url.startsWith('/api/boards/') && req.method === 'DELETE') return send(200, { ok: true, deletedWidgets: req.url.includes('widgets=delete') ? 2 : 0 });
+      if (req.url.startsWith('/api/widgets?board=') && req.method === 'GET') return send(200, Object.values(WIDGETS).filter((w) => (w.board ?? 'main') === req.url.split('=')[1]));
       if (req.url === '/api/widgets' && req.method === 'GET') return send(200, Object.values(WIDGETS));
       if (req.url === '/api/widgets' && req.method === 'POST') {
         const { id, type, title, config, data, ...pos } = body;
@@ -361,8 +366,8 @@ test('get and schema', async () => {
 });
 
 test('ADASH_TOKEN sends Bearer header; absent when unset', async () => {
-  await run(['ls'], { env: { ADASH_TOKEN: 's3cret' } });
-  await run(['ls']);
+  await run(['boards'], { env: { ADASH_TOKEN: 's3cret' } });
+  await run(['boards']);
   assert.equal(requests[0].headers.authorization, 'Bearer s3cret');
   assert.equal(requests[1].headers.authorization, undefined);
 });
@@ -719,4 +724,37 @@ test('per-command --help prints that command with examples; ADASH_TOKEN reaches 
   assert.equal(requests.length, 0);
   await run(['img', file('t.png', PNG)], { env: { ADASH_TOKEN: 's3cret' } });
   assert.deepEqual(requests.map((q) => q.headers.authorization), ['Bearer s3cret', 'Bearer s3cret']);
+});
+
+test('boards lists; board new/rm call the boards API; --force deletes widgets too', async () => {
+  const l = await run(['boards']);
+  assert.equal(l.code, 0, l.stderr);
+  assert.match(l.stdout, /main\s+Ana Pano\s+9/);
+  const n = await run(['board', 'new', 'Okul', 'İşleri', '--id', 'okul']);
+  assert.equal(n.code, 0, n.stderr);
+  assert.match(n.stdout, /pano oluşturuldu: okul/);
+  await run(['board', 'rm', 'okul']);
+  await run(['board', 'rm', 'okul', '--force']);
+  assert.deepEqual(mutations(), [
+    { method: 'POST', path: '/api/boards', body: { name: 'Okul İşleri', id: 'okul' } },
+    { method: 'DELETE', path: '/api/boards/okul', body: undefined },
+    { method: 'DELETE', path: '/api/boards/okul?widgets=delete', body: undefined },
+  ]);
+  assert.equal((await run(['board', 'nope'])).code, 2);
+});
+
+test('--board / ADASH_BOARD pick the target board of new widgets; move --board moves; ls --board filters', async () => {
+  await run(['sticky', 'Süt al', '--board', 'okul']);
+  await run(['new', 'note', 'N'], { env: { ADASH_BOARD: 'aile' } });
+  await run(['sticky', 'x', '--board', 'okul'], { env: { ADASH_BOARD: 'aile' } });
+  await run(['move', 'karlar', '--board', 'okul']);
+  const m = mutations();
+  assert.equal(m[0].body.board, 'okul');
+  assert.equal(m[1].body.board, 'aile');
+  assert.equal(m[2].body.board, 'okul');
+  assert.deepEqual(m[3], { method: 'PATCH', path: '/api/widgets/karlar', body: { board: 'okul' } });
+  requests = [];
+  const r = await run(['ls', '--board', 'main']);
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(requests.map((q) => q.path), ['/api/widgets?board=main']);
 });

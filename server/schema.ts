@@ -230,13 +230,18 @@ const types: Omit<WidgetTypeSpec, 'nameTr' | 'defaultSize' | 'minSize' | 'group'
 const endpoints: EndpointSpec[] = [
   { method: 'GET', path: '/api/health', description: 'Liveness check.', returns: '{ok:true}' },
   { method: 'GET', path: '/api/schema', description: 'This document.', returns: 'SchemaResponse' },
-  { method: 'GET', path: '/api/widgets', description: 'All widgets ordered by z (back to front).', returns: 'Widget[]' },
+  { method: 'GET', path: '/api/boards', description: 'All boards in switcher order. A board is an independent canvas; every widget belongs to exactly one (widget.board). Widget ids are unique across boards.', returns: 'Board[] = {id, name, pos, widgets, createdAt}[]' },
+  { method: 'POST', path: '/api/boards', description: 'Create a board (appended last). id is derived from name when omitted (409 if a given id is taken).', body: '{name, id?}', returns: 'Board (201)' },
+  { method: 'GET', path: '/api/boards/:id', description: 'One board.', returns: 'Board' },
+  { method: 'PATCH', path: '/api/boards/:id', description: 'Rename a board.', body: '{name}', returns: 'Board' },
+  { method: 'DELETE', path: '/api/boards/:id', description: 'Delete a board. 409 while it still has widgets unless ?widgets=delete is given (deletes them too). The last board cannot be deleted.', returns: '{ok:true, deletedWidgets}' },
+  { method: 'GET', path: '/api/widgets', description: 'Widgets ordered by z (back to front). ?board=<id> returns one board; without it, all boards.', returns: 'Widget[]' },
   {
     method: 'POST',
     path: '/api/widgets',
     description:
-      'Create a widget. Coordinates are world-space pixels (x/y may be negative). id is derived from title when omitted (409 if a given id is taken). Omitted x and y -> to the right of the bounding box of all widgets (gap 24), top-aligned; first widget at 0,0; if only one is given the other takes the auto-placed value. Omitted w/h -> type default; sizes below the type minimum are raised. Omitted z -> max z + 1 (frame: min z - 1). config/data are shallow-merged over the type defaults.',
-    body: '{id?, type, title, x?, y?, w?, h?, z?, config?, data?}',
+      'Create a widget on a board (body.board; default: the first board). Placement and z defaults are computed within that board. Coordinates are world-space pixels (x/y may be negative). id is derived from title when omitted (409 if a given id is taken). Omitted x and y -> to the right of the bounding box of all widgets (gap 24), top-aligned; first widget at 0,0; if only one is given the other takes the auto-placed value. Omitted w/h -> type default; sizes below the type minimum are raised. Omitted z -> max z + 1 (frame: min z - 1). config/data are shallow-merged over the type defaults.',
+    body: '{id?, board?, type, title, x?, y?, w?, h?, z?, config?, data?}',
     returns: 'Widget (201)',
   },
   { method: 'GET', path: '/api/widgets/:id', description: 'One widget.', returns: 'Widget' },
@@ -244,8 +249,8 @@ const endpoints: EndpointSpec[] = [
     method: 'PATCH',
     path: '/api/widgets/:id',
     description:
-      'Update a widget. config and data are shallow-merged (null deletes a key; sending data.items replaces all rows). type and id cannot change.',
-    body: '{title?, x?, y?, w?, h?, z?, config?, data?}',
+      'Update a widget. config and data are shallow-merged (null deletes a key; sending data.items replaces all rows). board moves the widget to another board. type and id cannot change.',
+    body: '{board?, title?, x?, y?, w?, h?, z?, config?, data?}',
     returns: 'Widget',
   },
   { method: 'DELETE', path: '/api/widgets/:id', description: 'Delete a widget.', returns: '{ok:true}' },
@@ -302,7 +307,7 @@ const endpoints: EndpointSpec[] = [
     method: 'POST',
     path: '/api/voice',
     description:
-      'Voice command. Body = raw audio bytes (max 10MB) with an audio/* Content-Type (audio/webm, audio/ogg, audio/mp4, audio/wav, audio/mpeg; parameters such as ;codecs=opus allowed). The server forwards it to the voice service, which transcribes it and hands the text to the bot. 503 when not configured, 502 when the voice service fails or times out (120s).',
+      'Voice command. Body = raw audio bytes (max 10MB) with an audio/* Content-Type (audio/webm, audio/ogg, audio/mp4, audio/wav, audio/mpeg; parameters such as ;codecs=opus allowed). The server forwards it to the voice service, which transcribes it and hands the text to the bot. 503 when not configured, 502 when the voice service fails or times out (120s). ?board=<id> names the board the command was given on; it is passed to the voice service as X-Adash-Board / X-Adash-Board-Name (URL-encoded).',
     body: 'raw audio bytes',
     returns: '{text, delivered, error?}',
   },
@@ -310,7 +315,7 @@ const endpoints: EndpointSpec[] = [
     method: 'GET',
     path: '/api/events',
     description:
-      'Server-Sent Events. Each mutation emits `event: change` with data {kind:"widget"|"layout"|"delete", id, ids?}. Heartbeat comment ": ping" every 25s.',
+      'Server-Sent Events. Each mutation emits `event: change` with data {kind:"widget"|"layout"|"delete"|"board", id, ids?, board?} (board: a board was created/renamed/deleted). Heartbeat comment ": ping" every 25s.',
     returns: 'text/event-stream',
   },
 ];

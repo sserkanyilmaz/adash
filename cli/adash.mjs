@@ -30,11 +30,17 @@ const POS_FLAGS = ['x', 'y', 'w', 'h', 'z'];
 // --------------------------------------------------------------------------
 // help
 
-const POS_HELP = '[--x n --y n --w n --h n --z n]';
+const POS_HELP = '[--board pano] [--x n --y n --w n --h n --z n]';
 
 /** Per-command usage + examples; `adash <cmd> --help` prints one entry, `adash --help` prints all. */
 const CMD_HELP = {
-  ls: { usage: 'ls', desc: 'Tüm widget\'lar: tip, id, başlık, x,y, w×h, içerik + tuvalin kapsamı ve boş alan önerisi.', ex: ['adash ls', 'adash ls --json'] },
+  boards: { usage: 'boards', desc: 'Panolar: id, ad, widget sayısı. Her pano ayrı bir tuvaldir; widget id\'leri tüm panolarda tektir.', ex: ['adash boards', 'adash boards --json'] },
+  board: {
+    usage: 'board new <ad> [--id slug] | board rename <pano> <yeni ad> | board rm <pano> [--force]',
+    desc: 'Pano oluştur / yeniden adlandır / sil. Dolu pano yalnızca --force ile silinir (widget\'ları da silinir); son pano silinemez.',
+    ex: ['adash board new "Okul" --id okul', 'adash board rename okul "University"', 'adash board rm okul --force'],
+  },
+  ls: { usage: 'ls [--board pano]', desc: 'Widget\'lar pano pano: tip, id, başlık, x,y, w×h, içerik + her panonun kapsamı ve boş alan önerisi. --board tek panoyu gösterir.', ex: ['adash ls', 'adash ls --board okul', 'adash ls --json'] },
   get: { usage: 'get <widget>', desc: 'Bir widget\'ı ve satırlarını (item id\'leri) göster.', ex: ['adash get karlar --json'] },
   schema: { usage: 'schema', desc: 'Widget tipleri, alanlar, tuval modeli ve endpoint\'ler (agent keşfi).', ex: ['adash schema --json'] },
   new: {
@@ -88,22 +94,25 @@ const CMD_HELP = {
   done: { usage: 'done <widget> <itemId>', desc: 'Satırı tamamlandı işaretle.', ex: ['adash done bugun k9x2a1b3'] },
   undone: { usage: 'undone <widget> <itemId>', desc: 'Tamamlandı işaretini kaldır.', ex: ['adash undone bugun k9x2a1b3'] },
   move: {
-    usage: 'move <widget> [--x n] [--y n] [--w n] [--h n] [--z n]',
-    desc: 'Konum/boyut/katman değiştir (piksel). Negatif değer doğrudan verilir: --y -200.',
-    ex: ['adash move karlar --x 480 --y -200', 'adash move kripto --z -1', 'adash move foto --w 640 --h 480'],
+    usage: 'move <widget> [--board pano] [--x n] [--y n] [--w n] [--h n] [--z n]',
+    desc: 'Konum/boyut/katman değiştir (piksel) ya da widget\'ı başka panoya taşı (--board). Negatif değer doğrudan verilir: --y -200.',
+    ex: ['adash move karlar --board okul', 'adash move karlar --x 480 --y -200', 'adash move kripto --z -1', 'adash move foto --w 640 --h 480'],
   },
   api: { usage: 'api <METHOD> <path> [json-body | -]', desc: 'Ham API çağrısı (path /api ile başlamıyorsa eklenir).', ex: ['adash api PUT /api/layout \'[{"id":"karlar","x":0,"y":0}]\''] },
 };
 
-const COMMAND_ORDER = ['ls', 'get', 'schema', 'new', 'add', 'set', 'note', 'html', 'js', 'edit', 'rm', 'title', 'img', 'embed', 'web', 'link', 'sticky', 'frame', 'todo', 'done', 'undone', 'move', 'api'];
+const COMMAND_ORDER = ['boards', 'board', 'ls', 'get', 'schema', 'new', 'add', 'set', 'note', 'html', 'js', 'edit', 'rm', 'title', 'img', 'embed', 'web', 'link', 'sticky', 'frame', 'todo', 'done', 'undone', 'move', 'api'];
 
 const HELP = `adash — sonsuz tuval panosu CLI'ı (insanlar ve AI agent'lar için)
 
 Kullanım: adash <komut> [argümanlar] [--json]
 Bir komutun ayrıntısı: adash <komut> --help
 
-Tuval: tek, sınırsız bir pano. x, y, w, h PİKSEL (x/y negatif olabilir), z = katman (büyük = önde).
-Boş yer bulmak için önce: adash ls  (en altta tuvalin kapsamı ve önerilen boş konum yazar)
+Panolar: birden çok pano var (adash boards); her biri ayrı, sınırsız bir tuval. Yeni widget --board <pano> ile
+hedef panoya gider (yoksa ADASH_BOARD, o da yoksa ilk pano). Widget id'leri panolar arasında tektir, o yüzden
+add/set/edit/rm gibi komutlar pano istemez.
+Tuval: x, y, w, h PİKSEL (x/y negatif olabilir), z = katman (büyük = önde).
+Boş yer bulmak için önce: adash ls --board <pano>  (en altta o panonun kapsamı ve önerilen boş konum yazar)
 
 Komutlar:
 ${COMMAND_ORDER.map((c) => `  ${CMD_HELP[c].usage}\n      ${CMD_HELP[c].desc}`).join('\n')}
@@ -115,6 +124,7 @@ Genel seçenekler:
 
 Ortam değişkenleri:
   ADASH_URL     Sunucu adresi (varsayılan ${DEFAULT_URL})
+  ADASH_BOARD   --board verilmeyen yeni widget'ların panosu (varsayılan: ilk pano)
   ADASH_TOKEN   Ayarlıysa her isteğe "Authorization: Bearer <token>" eklenir
 
 Negatif sayılar hem argüman hem bayrak değeri olarak geçer: -150, --y -200, --x=-40.
@@ -155,11 +165,12 @@ const out = (s) => process.stdout.write(s.endsWith('\n') ? s : s + '\n');
 // --------------------------------------------------------------------------
 // argument parsing
 
-const BOOL_FLAGS = new Set(['json', 'help']);
+const BOOL_FLAGS = new Set(['json', 'help', 'force']);
 const MULTI_FLAGS = new Set(['cell']);
-const PLACE = ['id', ...POS_FLAGS];
+const PLACE = ['id', 'board', ...POS_FLAGS];
 const CMD_FLAGS = {
-  ls: [], get: [], schema: [],
+  boards: [], board: ['id'],
+  ls: ['board'], get: [], schema: [],
   new: [...PLACE, 'unit', 'kind', 'columns', 'url', 'src', 'caption', 'fit', 'text', 'color', 'js', 'html'],
   add: ['date', 'note', 'cell'],
   set: ['label', 'delta', 'unit'],
@@ -173,7 +184,7 @@ const CMD_FLAGS = {
   sticky: [...PLACE, 'title', 'color'],
   frame: [...PLACE, 'color'],
   todo: [], done: [], undone: [],
-  move: [...POS_FLAGS],
+  move: ['board', ...POS_FLAGS],
 };
 
 /** A token like -150, -4.2, -.5, -3,5 (or a malformed -1.234.567) is a number value, never a flag; toNumber validates it. */
@@ -570,6 +581,23 @@ function canvasExtent(list) {
   return { minX, minY, maxX, maxY, right: { x: maxX + PLACEMENT_GAP, y: minY }, below: { x: minX, y: maxY + PLACEMENT_GAP } };
 }
 
+/** Target board of a create/list: --board, else ADASH_BOARD, else undefined (server: first board). */
+function boardOf(f) {
+  const b = f.board ?? process.env.ADASH_BOARD;
+  return b === undefined || b === '' ? undefined : String(b);
+}
+
+function renderBoards(boards) {
+  return table([['ID', 'AD', 'WIDGET'], ...boards.map((b) => [b.id, b.name, b.widgets])]);
+}
+
+/** One section per board, each with its own extent (boards are separate canvases). */
+function renderBoardLists(boards, list) {
+  return boards
+    .map((b) => `── ${b.name} (--board ${b.id}) ──\n${renderList(list.filter((w) => w.board === b.id))}`)
+    .join('\n\n');
+}
+
 function renderList(list) {
   if (!Array.isArray(list) || list.length === 0) {
     return 'Tuval boş. Örnek: adash new log "Günlük Kârlar" --id karlar  (ilk widget 0,0\'a yerleşir)';
@@ -722,6 +750,7 @@ async function getTodo(id, cmd) {
 async function createWidget(type, title, f, data) {
   const body = { type, title: title.slice(0, 200) };
   if (f.id !== undefined) body.id = f.id;
+  if (boardOf(f)) body.board = boardOf(f);
   applyPos(body, f);
   if (data && Object.keys(data).length) body.data = data;
   return request('POST', '/api/widgets', body);
@@ -746,9 +775,43 @@ async function setTodoDone(pos, done) {
 }
 
 const commands = {
-  async ls() {
-    const list = await request('GET', '/api/widgets');
-    return { json: list, text: renderList(list) };
+  async boards() {
+    const boards = await request('GET', '/api/boards');
+    return { json: boards, text: renderBoards(boards) };
+  },
+
+  async board(pos, f) {
+    const [sub, ...rest] = pos;
+    const bpath = (id) => `/api/boards/${encodeURIComponent(id)}`;
+    if (sub === 'new') {
+      need(rest, 1, 'kullanım: adash board new <ad> [--id slug]');
+      const body = { name: rest.join(' ') };
+      if (f.id !== undefined) body.id = f.id;
+      const b = await request('POST', '/api/boards', body);
+      return { json: b, text: `pano oluşturuldu: ${b.id} · "${b.name}" (widget eklemek için: --board ${b.id})` };
+    }
+    if (sub === 'rename') {
+      need(rest, 2, 'kullanım: adash board rename <pano> <yeni ad>');
+      const b = await request('PATCH', bpath(rest[0]), { name: rest.slice(1).join(' ') });
+      return { json: b, text: `pano adı: ${b.id} · "${b.name}"` };
+    }
+    if (sub === 'rm') {
+      need(rest, 1, 'kullanım: adash board rm <pano> [--force]');
+      if (rest.length > 1) throw usage('kullanım: adash board rm <pano> [--force]');
+      const res = await request('DELETE', bpath(rest[0]) + (f.force ? '?widgets=delete' : ''));
+      return { json: res, text: `pano silindi: ${rest[0]}${res.deletedWidgets ? ` (${res.deletedWidgets} widget ile)` : ''}` };
+    }
+    throw usage(`kullanım: adash ${CMD_HELP.board.usage}`);
+  },
+
+  async ls(pos, f) {
+    const board = f.board ?? undefined; // ADASH_BOARD does not narrow ls: an agent should see every board
+    if (board !== undefined) {
+      const list = await request('GET', `/api/widgets?board=${encodeURIComponent(board)}`);
+      return { json: list, text: renderList(list) };
+    }
+    const [boards, list] = await Promise.all([request('GET', '/api/boards'), request('GET', '/api/widgets')]);
+    return { json: list, text: boards.length > 1 ? renderBoardLists(boards, list) : renderList(list) };
   },
 
   async get(pos) {
@@ -801,6 +864,7 @@ const commands = {
     applyPos(body, f);
     if (Object.keys(config).length) body.config = config;
     if (Object.keys(data).length) body.data = data;
+    if (boardOf(f)) body.board = boardOf(f);
     const w = await request('POST', '/api/widgets', body);
     return { json: w, text: created(w) };
   },
@@ -1029,9 +1093,10 @@ const commands = {
     need(pos, 1, `kullanım: adash ${CMD_HELP.move.usage}`);
     if (pos.length > 1) throw usage(`fazla argüman: ${pos.slice(1).join(' ')} (negatif değeri bayrakla ver: --y -200)`);
     const body = applyPos({}, f);
-    if (!Object.keys(body).length) throw usage('en az biri gerekli: --x --y --w --h --z');
+    if (f.board !== undefined) body.board = f.board;
+    if (!Object.keys(body).length) throw usage('en az biri gerekli: --board --x --y --w --h --z');
     const w = await request('PATCH', wpath(pos[0]), body);
-    return { json: w, text: `taşındı: ${w.id} · ${w.w}×${w.h} @ ${w.x},${w.y}${w.z !== undefined ? ` · z ${w.z}` : ''}` };
+    return { json: w, text: `taşındı: ${w.id}${f.board !== undefined ? ` → pano ${w.board}` : ''} · ${w.w}×${w.h} @ ${w.x},${w.y}${w.z !== undefined ? ` · z ${w.z}` : ''}` };
   },
 
   async api(pos) {

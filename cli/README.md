@@ -11,6 +11,24 @@
 - Exit code 0 means success. 1 means a server, network or file error, such as `server unreachable at <url>`. 2 means a usage error (nothing was sent). Error messages go to stderr; with `--json` they are `{"error": "...", "status": 404}`.
 - `adash --help` lists every command; `adash <command> --help` shows one command with examples.
 
+## 0. Boards
+
+There are several boards (the tabs at the top of the page: "Ana Pano", "Okul", "Aile", ...). Each one is its own infinite canvas with its own coordinates and z order. Every widget lives on exactly one board (`widget.board`).
+
+```sh
+adash boards                          # ID  AD  WIDGET
+adash ls                              # every board in its own section, each with its free spots
+adash ls --board okul                 # one board
+adash sticky "Sınav 12 Aralık" --board okul      # every create command takes --board
+adash move karlar --board aile        # move a widget to another board
+adash board new "Okul" --id okul      # also: board rename <id> <name>, board rm <id> [--force]
+```
+
+- **Pick the board before you create.** Use the board the user names. A voice/typed command from the page says which board the user is looking at (webhook field `pano: {id, ad}` and the `ne_yap` text); use that one when the message names no other. With no `--board` (and no `ADASH_BOARD`) a new widget goes to the first board.
+- Widget ids are unique across all boards, so `add`, `set`, `edit`, `rm`, `get` and `move` never need `--board`.
+- Free-spot coordinates from `adash ls` are valid only on the board whose section they are printed under.
+- Do not create a board unless the user asks for one. `board rm` refuses a board that still has widgets unless `--force` (which deletes them); the last board cannot be deleted.
+
 ## 1. The canvas model
 
 - `x`, `y`, `w`, `h` are **pixels** in world space. `x`/`y` may be negative; there is no edge. `+x` is right, `+y` is down.
@@ -295,7 +313,7 @@ render();
 
 ## 6. Voice commands (`/api/voice`)
 
-The mic button in the top bar records audio and posts it to `POST /api/voice`. The server forwards it to an external voice service, which transcribes it and hands the text to the bot. There is no CLI command (`adash api` sends JSON only); use curl if you need it.
+The mic button in the top bar records audio and posts it to `POST /api/voice`. The page adds `?board=<id>` (the open board); the server passes it to the voice service as `X-Adash-Board` / `X-Adash-Board-Name`, and the service puts it in the bot webhook as `pano: {id, ad}`. The server forwards it to an external voice service, which transcribes it and hands the text to the bot. There is no CLI command (`adash api` sends JSON only); use curl if you need it.
 
 - `GET /api/voice` returns `{enabled, httpsUrl}`. `enabled` is true when the server has `ADASH_VOICE_URL`. `httpsUrl` is `ADASH_HTTPS_URL` or `null`; browsers allow the microphone only on https or localhost.
 - `POST /api/voice` takes raw audio bytes (max 10 MB) with an `audio/*` Content-Type, e.g. `curl -X POST -H 'Content-Type: audio/wav' -H "Authorization: Bearer $ADASH_TOKEN" --data-binary @cmd.wav $ADASH_URL/api/voice`. It returns `{text, delivered, error?}`: `text` is the transcript (`""` if nothing was understood), `delivered` says whether the bot got it.

@@ -2251,3 +2251,145 @@ tr:hover .row-del,
     font-size: var(--fs-caption);
   }
 }
+
+/* ---------- board switcher (components/BoardSwitcher) ----------
+   Tabs centred in the top bar; the popover under them names, renames or deletes a board. */
+
+.board-switch {
+  position: absolute;
+  top: max(18px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(46vw, 620px);
+}
+
+.board-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--chrome);
+  -webkit-backdrop-filter: var(--chrome-blur);
+  backdrop-filter: var(--chrome-blur);
+  box-shadow: var(--shadow-chrome-sm);
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.board-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.board-tab {
+  flex: none;
+  height: 32px;
+  max-width: 180px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--label-2);
+  font-size: var(--fs-subhead);
+  font-weight: var(--w-semibold);
+  letter-spacing: -0.006em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color var(--dur-micro) var(--ease-out-quick), color var(--dur-micro) var(--ease-out-quick),
+    transform var(--dur-release) var(--ease-snappy);
+}
+
+.board-tab:hover {
+  background: var(--fill);
+  color: var(--label);
+}
+
+.board-tab:active {
+  transform: scale(0.97);
+  transition-duration: var(--dur-press);
+  transition-timing-function: var(--ease-smooth);
+}
+
+.board-tab.is-active {
+  background: var(--label);
+  color: var(--chrome-solid);
+}
+
+.board-add {
+  width: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.board-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  width: min(300px, calc(100vw - 24px));
+  margin-left: calc(min(300px, 100vw - 24px) / -2);
+  padding: 10px;
+  display: grid;
+  gap: 8px;
+  border-radius: 18px;
+  background: var(--chrome);
+  -webkit-backdrop-filter: var(--chrome-blur);
+  backdrop-filter: var(--chrome-blur);
+  box-shadow: var(--shadow-chrome);
+  animation: pop-in var(--dur-menu) var(--ease-snappy);
+  transform-origin: top center;
+}
+
+.board-pop.is-closing {
+  animation: pop-out var(--dur-menu-exit) var(--ease-out-quick) forwards;
+}
+
+.board-pop-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.board-pop-row .field {
+  flex: 1 1 auto;
+}
+
+.board-del {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--neg);
+  font-size: var(--fs-subhead);
+  font-weight: 500;
+  text-align: left;
+}
+
+.board-del:hover,
+.board-del.is-armed {
+  background: color-mix(in srgb, var(--neg) 12%, transparent);
+}
+
+.board-del.is-armed {
+  font-weight: var(--w-semibold);
+}
+
+@media (max-width: 899px) {
+  /* Not enough room between the date and the action buttons: tabs get their own row. */
+  .board-switch {
+    top: calc(max(18px, env(safe-area-inset-top)) + 58px);
+    max-width: calc(100vw - 24px);
+  }
+}
+
+@media (max-width: 619px) {
+  .board-switch {
+    top: calc(max(10px, env(safe-area-inset-top)) + 48px);
+  }
+}

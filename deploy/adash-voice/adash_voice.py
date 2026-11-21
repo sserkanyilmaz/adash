@@ -17,6 +17,7 @@ import json
 import os
 import threading
 import time
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -75,20 +76,36 @@ def transcribe(audio: bytes) -> tuple[str, str]:
     return text, info.language
 
 
-def deliver(text: str, lang: str, typed: bool = False) -> None:
+def board_of(headers) -> dict | None:
+    """The board open in the browser (adash sends X-Adash-Board / X-Adash-Board-Name, name URL-encoded)."""
+    bid = (headers.get("X-Adash-Board") or "").strip()
+    if not bid or len(bid) > 64 or not all(c.isascii() and (c.isalnum() or c == "-") for c in bid):
+        return None
+    name = urllib.parse.unquote(headers.get("X-Adash-Board-Name") or "").strip()[:80]
+    return {"id": bid, "ad": name or bid}
+
+
+def deliver(text: str, lang: str, typed: bool = False, board: dict | None = None) -> None:
     url = hook_url()
     if not url:
         raise RuntimeError("webhook tanımlı değil")
+    pano = (
+        f" kullanıcı şu an \"{board['ad']}\" panosuna bakıyor (id: {board['id']}). Mesajda başka bir pano adı geçmiyorsa bu panoda çalış:"
+        f" yeni widget'ları `--board {board['id']}` ile ekle, mevcutları `adash ls --board {board['id']}` ile bul. Tüm panolar: `adash boards`."
+        if board
+        else ""
+    )
     body = json.dumps(
         {
+            **({"pano": board} if board else {}),
             "olay": "yazili_komut" if typed else "sesli_komut",
             "kaynak": "adash.example mesaj kutusu" if typed else "adash.example mikrofonu",
             "dil": lang,
             "metin": text,
             "ne_yap": (
-                "Bu, kullanıcının adash.example'daki mesaj kutusuna kendi yazdığı istektir. İsteği `adash` komutuyla panoda yap."
+                "Bu, kullanıcının adash.example'daki mesaj kutusuna kendi yazdığı istektir. İsteği `adash` komutuyla panoda yap." + pano
                 if typed
-                else "Bu, kullanıcının adash.example'da mikrofona söylediği istektir (konuşmadan yazıya çevrildi; yazım hatası olabilir). İsteği `adash` komutuyla panoda yap."
+                else "Bu, kullanıcının adash.example'da mikrofona söylediği istektir (konuşmadan yazıya çevrildi; yazım hatası olabilir). İsteği `adash` komutuyla panoda yap." + pano
             ),
         },
         ensure_ascii=False,
@@ -134,7 +151,7 @@ class Handler(BaseHTTPRequestHandler):
             if not text:
                 return self.reply(200, {"text": "", "delivered": False})
             try:
-                deliver(text, "", typed=True)
+                deliver(text, "", typed=True, board=board_of(self.headers))
             except Exception as exc:
                 print(f"deliver failed: {type(exc).__name__} chars={len(text)} typed", flush=True)
                 return self.reply(200, {"text": text, "delivered": False, "error": "bota ulaşılamadı"})
@@ -151,7 +168,7 @@ class Handler(BaseHTTPRequestHandler):
             print(f"empty transcript bytes={length} stt={took:.1f}s", flush=True)
             return self.reply(200, {"text": "", "delivered": False})
         try:
-            deliver(text, lang)
+            deliver(text, lang, board=board_of(self.headers))
         except Exception as exc:
             # Never print the hook URL (it carries the secret).
             print(f"deliver failed: {type(exc).__name__} chars={len(text)} stt={took:.1f}s", flush=True)

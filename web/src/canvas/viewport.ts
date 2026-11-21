@@ -3,6 +3,7 @@
  * second; the board applies it to the DOM in one rAF, and only the zoom
  * readout subscribes through React, so panning never re-renders the widgets.
  */
+import { DEFAULT_BOARD_ID } from '../../../shared/types';
 import { DEFAULT_VIEWPORT, parseViewport, type Viewport } from './geometry';
 
 export const VIEWPORT_STORAGE_KEY = 'adash.viewport.v2';
@@ -30,19 +31,24 @@ export function createViewportStore(initial: Viewport = DEFAULT_VIEWPORT): Viewp
   };
 }
 
-/** Saved viewport for this browser, or null (storage blocked, empty or malformed). */
-export function loadViewport(): Viewport | null {
+/** Each board remembers its own viewport; the default board keeps the pre-boards key. */
+function storageKey(board: string): string {
+  return board === DEFAULT_BOARD_ID ? VIEWPORT_STORAGE_KEY : `${VIEWPORT_STORAGE_KEY}.${board}`;
+}
+
+/** Saved viewport of a board in this browser, or null (storage blocked, empty or malformed). */
+export function loadViewport(board: string = DEFAULT_BOARD_ID): Viewport | null {
   try {
-    return parseViewport(localStorage.getItem(VIEWPORT_STORAGE_KEY));
+    return parseViewport(localStorage.getItem(storageKey(board)));
   } catch {
     return null;
   }
 }
 
-export function saveViewport(v: Viewport): void {
+export function saveViewport(v: Viewport, board: string = DEFAULT_BOARD_ID): void {
   try {
     localStorage.setItem(
-      VIEWPORT_STORAGE_KEY,
+      storageKey(board),
       JSON.stringify({ x: Math.round(v.x * 10) / 10, y: Math.round(v.y * 10) / 10, zoom: Math.round(v.zoom * 1000) / 1000 }),
     );
   } catch {

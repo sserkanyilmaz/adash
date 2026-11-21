@@ -102,6 +102,8 @@ export interface BoardHandle {
 }
 
 interface BoardProps {
+  /** Which board this is; its viewport is remembered under this id. Constant for the life of the component. */
+  boardId: string;
   widgets: Widget[];
   ready: boolean;
   actions: Actions;
@@ -180,7 +182,7 @@ const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b
  */
 export const Board = memo(
   forwardRef<BoardHandle, BoardProps>(function Board(
-  { widgets, ready, actions, setInteracting, onDelete, notify, onError },
+  { boardId, widgets, ready, actions, setInteracting, onDelete, notify, onError },
   handleRef,
 ) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -190,7 +192,8 @@ export const Board = memo(
   /** Board rect, refreshed on resize: reading layout in every wheel/pointer event could force a sync style+layout. */
   const rootRect = useRef<DOMRect | null>(null);
 
-  const savedViewport = useMemo(() => loadViewport(), []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const savedViewport = useMemo(() => loadViewport(boardId), []);
   const storeRef = useRef<ViewportStore | null>(null);
   storeRef.current ??= createViewportStore(savedViewport ?? DEFAULT_VIEWPORT);
   const store = storeRef.current;
@@ -424,7 +427,7 @@ export const Board = memo(
       window.clearTimeout(settleTimer);
       settleTimer = window.setTimeout(settle, SETTLE_MS);
       window.clearTimeout(saveTimer);
-      saveTimer = window.setTimeout(() => saveViewport(store.get()), 250);
+      saveTimer = window.setTimeout(() => saveViewport(store.get(), boardId), 250);
     });
     const measure = () => {
       rootRect.current = root.getBoundingClientRect();
@@ -440,7 +443,7 @@ export const Board = memo(
       cancelAnimationFrame(raf);
       window.clearTimeout(saveTimer);
       window.clearTimeout(settleTimer);
-      saveViewport(store.get());
+      saveViewport(store.get(), boardId);
     };
   }, [store, cull]);
 

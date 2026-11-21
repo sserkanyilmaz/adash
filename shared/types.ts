@@ -473,8 +473,42 @@ export type WidgetData<T extends WidgetType = WidgetType> = WidgetShapes[T]['dat
 export type WidgetItem<T extends RowWidgetType = RowWidgetType> = WidgetShapes[T]['item'];
 export type AnyItem = LogItem | ChartItem | TableItem | TodoItem;
 
+// ---------------------------------------------------------------------------
+// Boards: independent canvases. Every widget belongs to exactly one.
+// ---------------------------------------------------------------------------
+
+/** Board slug; same shape as a widget id. */
+export type BoardId = string;
+/** The board every pre-boards database was migrated into; also the fallback when a request names none. */
+export const DEFAULT_BOARD_ID = 'main';
+export const DEFAULT_BOARD_NAME = 'Ana Pano';
+export const BOARD_NAME_MAX = 40;
+export const BOARDS_MAX = 50;
+
+export interface Board {
+  id: BoardId;
+  name: string;
+  /** Order in the switcher, 0-based. */
+  pos: number;
+  /** Number of widgets on it. */
+  widgets: number;
+  createdAt: ISODateString;
+}
+
+/** POST /api/boards -> 201 Board. id is derived from name when omitted (409 if a given id is taken). */
+export interface CreateBoardBody {
+  id?: BoardId;
+  name: string;
+}
+/** PATCH /api/boards/:id -> 200 Board. */
+export interface UpdateBoardBody {
+  name?: string;
+}
+
 export interface WidgetBase {
   id: WidgetId;
+  /** The board this widget lives on. Widget ids stay unique across all boards. */
+  board: BoardId;
   title: string;
   /** World-space pixels. Integers; x/y may be negative; w/h >= MIN_SIZES[type]. */
   x: number;
@@ -641,6 +675,8 @@ export type ConfigInput<T extends WidgetType = WidgetType> = Partial<WidgetConfi
 export type CreateWidgetBody<T extends WidgetType = WidgetType> = {
   [K in T]: {
     id?: WidgetId;
+    /** Target board; default: the first board. Auto-placement and default z are per board. */
+    board?: BoardId;
     type: K;
     title: string;
     x?: number;
@@ -659,6 +695,8 @@ export type CreateWidgetBody<T extends WidgetType = WidgetType> = {
  * (so sending data.items replaces the whole items array).
  */
 export interface UpdateWidgetBody<T extends WidgetType = WidgetType> {
+  /** Moves the widget to another board (x/y kept, z = front of that board unless z is given). */
+  board?: BoardId;
   title?: string;
   x?: number;
   y?: number;
@@ -807,19 +845,22 @@ export interface PreviewResponse {
 // SSE (GET /api/events)
 // ---------------------------------------------------------------------------
 
-export type ChangeKind = 'widget' | 'layout' | 'delete';
+export type ChangeKind = 'widget' | 'layout' | 'delete' | 'board';
 
 /**
  * Payload of each `event: change` (JSON in the `data:` line).
  * - widget: widget `id` created or updated (incl. any item add/edit/delete).
  * - delete: widget `id` was deleted.
  * - layout: PUT /api/layout applied; `id` is "*" and `ids` lists moved widgets.
+ * - board: board `id` was created, renamed or deleted (re-read GET /api/boards).
+ * `board` on widget/delete events is the board the widget is on now (was on, for delete).
  * Heartbeat: an SSE comment line ": ping" every SSE_HEARTBEAT_MS.
  */
 export interface ChangeEvent {
   kind: ChangeKind;
   id: WidgetId | '*';
   ids?: WidgetId[];
+  board?: BoardId;
   /**
    * Who made the change, when the request named itself with the
    * `X-Adash-Actor` header (the bot gateway sends "bot"). Absent for the

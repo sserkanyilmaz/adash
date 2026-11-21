@@ -3,6 +3,8 @@ import {
   UPLOAD_MAX_BYTES,
   VOICE_MAX_BYTES,
   isUploadMimeType,
+  DEFAULT_BOARD_ID,
+  type Board,
   type CreateWidgetBody,
   type ItemInput,
   type ItemPatch,
@@ -148,15 +150,36 @@ export function sendVoice(audio: Blob): Promise<VoiceResponse> {
   if (audio.size > VOICE_MAX_BYTES) {
     return Promise.reject(new ApiError(413, `Kayıt çok uzun (en fazla ${Math.round(VOICE_MAX_BYTES / 1024 / 1024)} MB)`));
   }
-  return send<VoiceResponse>('POST', '/api/voice', { raw: audio });
+  return send<VoiceResponse>('POST', voicePath(), { raw: audio });
 }
 
 const w = (id: string) => `/api/widgets/${encodeURIComponent(id)}`;
+const b = (id: string) => `/api/boards/${encodeURIComponent(id)}`;
+
+/**
+ * The board on screen. `api.list` and `api.create` are scoped to it, so every
+ * caller (add menu, paste, live cards' window.adash) works on the open board
+ * without knowing about boards.
+ */
+let activeBoard = DEFAULT_BOARD_ID;
+export function setActiveBoard(id: string): void {
+  activeBoard = id;
+}
+
+/** The bot is told which board the command came from. */
+function voicePath(): string {
+  return `/api/voice?board=${encodeURIComponent(activeBoard)}`;
+}
 
 export const api = {
-  list: () => req<Widget[]>('GET', '/api/widgets'),
+  list: () => req<Widget[]>('GET', `/api/widgets?board=${encodeURIComponent(activeBoard)}`),
   get: (id: string) => req<Widget>('GET', w(id)),
-  create: (body: CreateWidgetBody) => req<Widget>('POST', '/api/widgets', body),
+  create: (body: CreateWidgetBody) => req<Widget>('POST', '/api/widgets', { board: activeBoard, ...body }),
+  boards: () => req<Board[]>('GET', '/api/boards'),
+  createBoard: (name: string) => req<Board>('POST', '/api/boards', { name }),
+  renameBoard: (id: string, name: string) => req<Board>('PATCH', b(id), { name }),
+  /** Deletes the board and every widget on it. */
+  removeBoard: (id: string) => req<OkResponse>('DELETE', `${b(id)}?widgets=delete`),
   patch: (id: string, body: UpdateWidgetBody, opts?: { keepalive?: boolean }) =>
     send<Widget>('PATCH', w(id), { body, keepalive: !!opts?.keepalive }),
   remove: (id: string) => send<OkResponse>('DELETE', w(id), { keepalive: true }),
@@ -166,7 +189,7 @@ export const api = {
   voiceInfo: () => req<VoiceInfoResponse>('GET', '/api/voice'),
   voice: sendVoice,
   /** Typed message to the bot: same endpoint, JSON {text}. */
-  voiceText: (text: string) => req<VoiceResponse>('POST', '/api/voice', { text }),
+  voiceText: (text: string) => req<VoiceResponse>('POST', voicePath(), { text }),
   addItem: (id: string, input: ItemInput) => req<AnyItem>('POST', `${w(id)}/items`, input),
   patchItem: (id: string, itemId: string, patch: ItemPatch) =>
     req<AnyItem>('PATCH', `${w(id)}/items/${encodeURIComponent(itemId)}`, patch),

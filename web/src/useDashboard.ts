@@ -33,15 +33,19 @@ export const LAYOUT_SAVE_DEBOUNCE_MS = 300;
 export type LoadState = 'loading' | 'ready' | 'error';
 
 /**
- * Owns the widget list, talks to the API, and keeps it live through SSE.
+ * Owns the widget list of the active board (api.list is scoped to it; `boardId`
+ * must not change during the life of the hook: the app remounts per board),
+ * talks to the API, and keeps it live through SSE.
  * Every fetch of a widget carries a sequence number so a slow, older response
  * can never overwrite a newer one.
  */
-export function useDashboard(onError: (msg: string, status: number) => void) {
+export function useDashboard(boardId: string, onError: (msg: string, status: number) => void) {
   const [widgets, setWidgets] = useState<Widget[]>([]);
   const [load, setLoad] = useState<LoadState>('loading');
   const [live, setLive] = useState(false);
 
+  const widgetsRef = useRef(widgets);
+  widgetsRef.current = widgets;
   const seq = useRef(0);
   const latest = useRef(new Map<string, number>());
   const listSeq = useRef(0);
@@ -125,14 +129,16 @@ export function useDashboard(onError: (msg: string, status: number) => void) {
       latest.current.set(id, mine);
       try {
         const w = await api.get(id);
-        if (latest.current.get(id) === mine) upsert(w);
+        if (latest.current.get(id) !== mine) return;
+        if (w.board === boardId) upsert(w);
+        else drop(id);
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) {
           if (latest.current.get(id) === mine) drop(id);
         }
       }
     },
-    [upsert, drop],
+    [upsert, drop, boardId],
   );
 
   // Initial load.
@@ -165,20 +171,25 @@ export function useDashboard(onError: (msg: string, status: number) => void) {
       }
       // Other parts of the UI (the voice pill) watch who is writing.
       window.dispatchEvent(new CustomEvent(CHANGE_DOM_EVENT, { detail: data }));
+      if (data.kind === 'board') return; // the board list is the app's business
       if (data.kind === 'delete') {
         latest.current.set(data.id, ++seq.current);
         drop(data.id);
       } else if (data.kind === 'layout' || data.id === '*') {
-        void reloadAll();
+        // A layout save on another board touches none of our widgets.
+        const mine = new Set(widgetsRef.current.map((w) => w.id));
+        if (!data.ids || data.ids.some((id) => mine.has(id))) void reloadAll();
+      } else if (data.board !== undefined && data.board !== boardId) {
+        // Created or changed on another board, or moved away from this one.
+        latest.current.set(data.id, ++seq.current);
+        drop(data.id);
       } else {
         void refetch(data.id);
       }
     });
     return () => es.close();
-  }, [reloadAll, refetch, drop]);
+  }, [reloadAll, refetch, drop, boardId]);
 
-  const widgetsRef = useRef(widgets);
-  widgetsRef.current = widgets;
   const findWidget = (id: string) => widgetsRef.current.find((w) => w.id === id);
 
   /** Send every unsent layout change now (one PUT). Ids deleted meanwhile are dropped: the server rejects unknown ids. */
@@ -211,7 +222,8 @@ export function useDashboard(onError: (msg: string, status: number) => void) {
     return () => {
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('pagehide', flushLayout);
-      window.clearTimeout(layoutTimer.current);
+      // Unmount = switching boards: the last drag still has to reach the server.
+      flushLayout();
     };
   }, [flushLayout]);
 

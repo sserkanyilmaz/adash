@@ -10,7 +10,10 @@ import { isHttpUrl, toEmbed } from '../shared/embed';
 import {
   ACTOR_HEADER,
   ACTOR_PATTERN,
+  BOARDS_MAX,
+  BOARD_NAME_MAX,
   BODY_LIMIT_BYTES,
+  DEFAULT_BOARD_ID,
   DEFAULT_CONFIG,
   DEFAULT_DATA,
   DEFAULT_SIZES,
@@ -35,6 +38,7 @@ import {
   isVoiceMimeType,
   isWidgetType,
   type AnyItem,
+  type Board,
   type ChangeEvent,
   type LayoutEntry,
   type RowWidgetType,
@@ -285,13 +289,89 @@ export function createApp(opts: AppOptions) {
   app.get('/api/health', (c) => c.json({ ok: true }));
   app.get('/api/schema', (c) => c.json(buildSchema(Boolean(token))));
 
-  app.get('/api/widgets', (c) => c.json(store.list()));
+  // --- boards ----------------------------------------------------------------
+
+  const mustGetBoard = (id: string): Board => {
+    if (!WIDGET_ID_PATTERN.test(id)) throw new HttpError(400, `invalid board id: ${id}`);
+    const b = store.getBoard(id);
+    if (!b) throw new HttpError(404, `board not found: ${id}`);
+    return b;
+  };
+  /** Board named in a request body (must exist), or the first board when none is named. */
+  const targetBoard = (v: unknown): string => {
+    if (v === undefined || v === null || v === '') return store.listBoards()[0]?.id ?? DEFAULT_BOARD_ID;
+    if (typeof v !== 'string' || !WIDGET_ID_PATTERN.test(v)) bad('board must be a board id');
+    if (!store.boardExists(v as string)) bad(`unknown board: ${v as string} (see GET /api/boards)`);
+    return v as string;
+  };
+  const boardName = (v: unknown): string => {
+    if (typeof v !== 'string') bad('name must be a string');
+    const name = (v as string).trim().replace(/\s+/g, ' ');
+    if (!name) bad('name must not be empty');
+    if (name.length > BOARD_NAME_MAX) bad(`name too long (max ${BOARD_NAME_MAX} characters)`);
+    return name;
+  };
+
+  app.get('/api/boards', (c) => c.json(store.listBoards()));
+
+  app.post('/api/boards', async (c) => {
+    const b = requireObj(await readJson(c));
+    const name = boardName(b.name);
+    if (store.listBoards().length >= BOARDS_MAX) throw new HttpError(409, `too many boards (max ${BOARDS_MAX})`);
+    let id: string;
+    if (b.id !== undefined && b.id !== null && b.id !== '') {
+      if (typeof b.id !== 'string' || !WIDGET_ID_PATTERN.test(b.id)) bad('id must match [a-z0-9-] (1-64 chars, no leading/trailing -)');
+      id = b.id as string;
+      if (store.boardExists(id)) throw new HttpError(409, `board id already exists: ${id}`);
+    } else {
+      id = uniqueSlug(name, (s) => store.boardExists(s), 'pano');
+    }
+    store.insertBoard(id, name, now());
+    emit({ kind: 'board', id });
+    return c.json(store.getBoard(id), 201);
+  });
+
+  app.get('/api/boards/:id', (c) => c.json(mustGetBoard(c.req.param('id'))));
+
+  app.patch('/api/boards/:id', async (c) => {
+    const b = requireObj(await readJson(c));
+    const cur = mustGetBoard(c.req.param('id'));
+    if (b.id !== undefined && b.id !== cur.id) bad('id cannot be changed');
+    if (b.name !== undefined) {
+      store.renameBoard(cur.id, boardName(b.name));
+      emit({ kind: 'board', id: cur.id });
+    }
+    return c.json(store.getBoard(cur.id));
+  });
+
+  // A board that still has widgets is only deleted with ?widgets=delete, so a
+  // stray DELETE cannot wipe a canvas. The last board cannot be deleted.
+  app.delete('/api/boards/:id', (c) => {
+    const cur = mustGetBoard(c.req.param('id'));
+    if (store.listBoards().length <= 1) throw new HttpError(409, 'the last board cannot be deleted');
+    if (cur.widgets > 0 && c.req.query('widgets') !== 'delete') {
+      throw new HttpError(409, `board "${cur.id}" has ${cur.widgets} widgets; add ?widgets=delete to delete them too`);
+    }
+    const ids = store.deleteBoard(cur.id);
+    for (const id of ids) emit({ kind: 'delete', id, board: cur.id });
+    emit({ kind: 'board', id: cur.id });
+    return c.json({ ok: true, deletedWidgets: ids.length });
+  });
+
+  // --- widgets ---------------------------------------------------------------
+
+  app.get('/api/widgets', (c) => {
+    const board = c.req.query('board');
+    if (board === undefined) return c.json(store.list());
+    return c.json(store.list(mustGetBoard(board).id));
+  });
 
   app.post('/api/widgets', async (c) => {
     const b = requireObj(await readJson(c));
     if (!isWidgetType(b.type)) bad(`type must be one of ${WIDGET_TYPES.join(', ')}`);
     const type = b.type as Widget['type'];
     const title = requireTitle(b.title);
+    const board = targetBoard(b.board);
 
     let id: string;
     if (b.id !== undefined && b.id !== null && b.id !== '') {
@@ -310,7 +390,7 @@ export function createApp(opts: AppOptions) {
     const size = defaultSize(type, data);
     const w = b.w === undefined ? Math.max(size.w, MIN_SIZES[type].w) : sizeInt(b.w, 'w', type);
     const h = b.h === undefined ? Math.max(size.h, MIN_SIZES[type].h) : sizeInt(b.h, 'h', type);
-    const ext = store.extent();
+    const ext = store.extent(board);
     let auto = ext ? { x: ext.maxRight + PLACEMENT_GAP, y: ext.minY } : { x: 0, y: 0 };
     // Near the coordinate bound, start a new row under the bounding box instead of piling up at the clamp.
     if (ext && auto.x + w > COORD_ABS_MAX) auto = { x: ext.minX, y: ext.maxBottom + PLACEMENT_GAP };
@@ -324,18 +404,18 @@ export function createApp(opts: AppOptions) {
       let renumbered = false;
       if (Math.abs(wantZ) > Z_ABS_MAX) {
         // z hit the bound: renumber everyone 1..n (order kept) so the new widget still lands in front/behind.
-        const n = store.renumberZ();
+        const n = store.renumberZ(board);
         wantZ = type === 'frame' ? 0 : n + 1;
         renumbered = true;
       }
       z = zInt(wantZ, 'z');
-      if (renumbered) bus.emit({ kind: 'layout', id: '*', ids: store.list().map((it) => it.id) });
+      if (renumbered) bus.emit({ kind: 'layout', id: '*', ids: store.list(board).map((it) => it.id) });
     }
 
     const ts = now();
-    const widget = { id, type, title, x, y, w, h, z, config, data, createdAt: ts, updatedAt: ts } as unknown as Widget;
+    const widget = { id, board, type, title, x, y, w, h, z, config, data, createdAt: ts, updatedAt: ts } as unknown as Widget;
     store.insert(widget);
-    emit({ kind: 'widget', id });
+    emit({ kind: 'widget', id, board });
     return c.json(widget, 201);
   });
 
@@ -359,6 +439,15 @@ export function createApp(opts: AppOptions) {
     if (b.w !== undefined) next.w = sizeInt(b.w, 'w', cur.type);
     if (b.h !== undefined) next.h = sizeInt(b.h, 'h', cur.type);
     if (b.z !== undefined) next.z = zInt(b.z, 'z');
+    if (b.board !== undefined && b.board !== cur.board) {
+      // Moving to another board: land in front of what is already there.
+      const board = targetBoard(b.board);
+      next.board = board;
+      if (b.z === undefined) {
+        const ext = store.extent(board);
+        next.z = ext ? Math.min(ext.maxZ + 1, Z_ABS_MAX) : 0;
+      }
+    }
     if (b.config !== undefined) {
       if (!isObj(b.config)) bad('config must be an object');
       next.config = normalizeConfig(cur.type, shallowMerge(cur.config as unknown as Obj, b.config as Obj));
@@ -370,14 +459,14 @@ export function createApp(opts: AppOptions) {
     next.updatedAt = now();
     const widget = next as unknown as Widget;
     store.update(widget);
-    emit({ kind: 'widget', id: cur.id });
+    emit({ kind: 'widget', id: cur.id, board: widget.board });
     return c.json(widget);
   });
 
   app.delete('/api/widgets/:id', (c) => {
     const w = mustGet(c.req.param('id'));
     store.delete(w.id);
-    emit({ kind: 'delete', id: w.id });
+    emit({ kind: 'delete', id: w.id, board: w.board });
     return c.json({ ok: true });
   });
 
@@ -463,6 +552,10 @@ export function createApp(opts: AppOptions) {
 
   app.post('/api/voice', async (c) => {
     if (!voice.enabled) return c.json({ error: 'voice is not configured (ADASH_VOICE_URL)' }, 503);
+    // ?board=<id>: the board open in the browser. An unknown one is simply not passed on.
+    const qb = c.req.query('board');
+    const on = qb && WIDGET_ID_PATTERN.test(qb) ? store.getBoard(qb) : undefined;
+    const board = on ? { id: on.id, name: on.name } : undefined;
     // Typed message: {text} goes to the same service, which skips transcription.
     if (isJsonContentType(c.req.header('content-type'))) {
       const body = await readJson(c);
@@ -470,14 +563,14 @@ export function createApp(opts: AppOptions) {
       if (!text) bad('text is required');
       if (text.length > VOICE_TEXT_MAX) bad(`text too long (max ${VOICE_TEXT_MAX} characters)`);
       const json = new TextEncoder().encode(JSON.stringify({ text }));
-      return c.json(await voice.forward(json, 'application/json', c.req.raw.signal));
+      return c.json(await voice.forward(json, 'application/json', c.req.raw.signal, board));
     }
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     if (!bytes.length) bad('empty recording');
     if (bytes.length > VOICE_MAX_BYTES) throw new HttpError(413, `recording too large (max ${VOICE_MAX_BYTES} bytes)`);
     // The middleware already checked it is audio/*; forward it verbatim (codecs parameter included).
     const ct = (c.req.header('content-type') ?? '').trim();
-    return c.json(await voice.forward(bytes, ct, c.req.raw.signal));
+    return c.json(await voice.forward(bytes, ct, c.req.raw.signal, board));
   });
 
   // --- preview ---------------------------------------------------------------
@@ -501,7 +594,7 @@ export function createApp(opts: AppOptions) {
   const saveItems = (w: Widget, items: AnyItem[]) => {
     const widget = { ...w, data: { ...(w.data as unknown as Obj), items }, updatedAt: now() } as Widget;
     store.update(widget);
-    emit({ kind: 'widget', id: w.id });
+    emit({ kind: 'widget', id: w.id, board: w.board });
   };
 
   const itemIndex = (items: AnyItem[], itemId: string): number => {

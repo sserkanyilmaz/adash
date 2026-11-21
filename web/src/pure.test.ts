@@ -57,6 +57,7 @@ describe('markdown', () => {
 describe('optimistic', () => {
   const log: LogWidget = {
     id: 'karlar',
+    board: 'main',
     type: 'log',
     title: 'Günlük Kârlar',
     x: 0,

@@ -88,6 +88,18 @@ describe('voice', () => {
     expect([...c.body]).toEqual([...audio]);
   });
 
+  it('passes the open board (?board=) to the voice service; unknown boards are dropped', async () => {
+    const f = fakeFetch(() => ok({ text: 'x', delivered: true }));
+    const a = make({ voice: { url: VOICE_URL, fetch: f.fn } });
+    await a.app.request('/api/boards', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Okul İşleri', id: 'okul' }) });
+    const send = (q: string) => a.app.request('/api/voice' + q, { method: 'POST', headers: { 'Content-Type': 'audio/webm' }, body: audio });
+    await send('?board=okul');
+    await send('?board=yok');
+    await send('');
+    expect(f.calls.map((c) => c.headers.get('x-adash-board'))).toEqual(['okul', null, null]);
+    expect(decodeURIComponent(f.calls[0].headers.get('x-adash-board-name')!)).toBe('Okul İşleri');
+  });
+
   it('omits X-Voice-Key without a key and passes delivered:false + error through', async () => {
     const f = fakeFetch(() => ok({ text: 'merhaba', delivered: false, error: 'bot offline' }));
     const a = make({ voice: { url: VOICE_URL, fetch: f.fn } });

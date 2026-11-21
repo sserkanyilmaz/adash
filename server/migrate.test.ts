@@ -117,6 +117,34 @@ describe('v1 -> v2 DB migration', () => {
     expect(current.store.list()).toHaveLength(3);
   });
 
+  it('v1 -> boards: every old widget lands on the default board', () => {
+    tmp = mkdtempSync(join(tmpdir(), 'adash-mig-'));
+    const dbPath = join(tmp, 'adash.db');
+    makeV1Db(dbPath);
+    current = createApp({ dbPath });
+    expect(current.store.listBoards()).toMatchObject([{ id: 'main', name: 'Ana Pano', widgets: 3 }]);
+    expect(current.store.list('main')).toHaveLength(3);
+    expect(current.store.get('karlar')!.board).toBe('main');
+  });
+
+  it('a pixel-era (version 1) DB gains boards without touching geometry', () => {
+    tmp = mkdtempSync(join(tmpdir(), 'adash-mig-'));
+    const dbPath = join(tmp, 'v2.db');
+    const db = new DatabaseSync(dbPath);
+    db.exec(
+      'CREATE TABLE widgets (id TEXT PRIMARY KEY, type TEXT NOT NULL, title TEXT NOT NULL, x INTEGER NOT NULL, y INTEGER NOT NULL, w INTEGER NOT NULL, h INTEGER NOT NULL, z INTEGER NOT NULL DEFAULT 0, config TEXT NOT NULL, data TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)',
+    );
+    db.prepare('INSERT INTO widgets VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run('n', 'note', 'N', -300, 40, 320, 200, 5, '{}', JSON.stringify({ text: 'x' }), '2026-11-05T00:00:00.000Z', '2026-11-05T00:00:00.000Z');
+    db.exec('PRAGMA user_version = 1');
+    db.close();
+    createApp({ dbPath }).close();
+    current = createApp({ dbPath });
+    const n = current.store.get('n')!;
+    expect([n.board, n.x, n.y, n.w, n.h, n.z]).toEqual(['main', -300, 40, 320, 200, 5]);
+    expect(current.store.listBoards()).toHaveLength(1);
+    expect(userVersion(dbPath)).toBe(SCHEMA_VERSION);
+  });
+
   it('a fresh DB starts at the current version with a z column', () => {
     tmp = mkdtempSync(join(tmpdir(), 'adash-mig-'));
     const dbPath = join(tmp, 'new.db');

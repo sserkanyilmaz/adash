@@ -39,10 +39,20 @@ export function createVoice(opts: VoiceOptions = {}) {
     },
 
     /** POSTs the bytes as-is. `abort` is the client request's signal (a closed tab stops the upstream call). */
-    async forward(bytes: Uint8Array<ArrayBuffer>, contentType: string, abort?: AbortSignal): Promise<VoiceResponse> {
+    async forward(
+      bytes: Uint8Array<ArrayBuffer>,
+      contentType: string,
+      abort?: AbortSignal,
+      /** The board the command was given on; passed on so the bot works on that board. */
+      board?: { id: string; name: string },
+    ): Promise<VoiceResponse> {
       if (!url) throw new HttpError(503, 'voice is not configured (ADASH_VOICE_URL)');
       const headers: Record<string, string> = { 'Content-Type': contentType, Accept: 'application/json' };
       if (opts.key) headers['X-Voice-Key'] = opts.key;
+      if (board) {
+        headers['X-Adash-Board'] = board.id;
+        headers['X-Adash-Board-Name'] = encodeURIComponent(board.name); // header values are ASCII
+      }
       const timeout = AbortSignal.timeout(timeoutMs);
       const signal = abort ? AbortSignal.any([timeout, abort]) : timeout;
 

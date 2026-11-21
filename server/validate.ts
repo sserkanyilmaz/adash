@@ -121,7 +121,7 @@ const TR_MAP: Record<string, string> = {
   ç: 'c', Ç: 'c', ğ: 'g', Ğ: 'g', ı: 'i', I: 'i', İ: 'i', ö: 'o', Ö: 'o', ş: 's', Ş: 's', ü: 'u', Ü: 'u',
 };
 
-export function slugify(title: string): string {
+export function slugify(title: string, fallback = 'widget'): string {
   const s = title
     .replace(/[çÇğĞıIİöÖşŞüÜ]/g, (ch) => TR_MAP[ch] ?? ch)
     .normalize('NFKD')
@@ -129,16 +129,16 @@ export function slugify(title: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
-  return s.slice(0, 64).replace(/-+$/g, '') || 'widget';
+  return s.slice(0, 64).replace(/-+$/g, '') || fallback;
 }
 
 /** Slug from title, suffixed -2, -3, ... until `taken` returns false. Always <= 64 chars. */
-export function uniqueSlug(title: string, taken: (id: string) => boolean): string {
-  const base = slugify(title);
+export function uniqueSlug(title: string, taken: (id: string) => boolean, fallback = 'widget'): string {
+  const base = slugify(title, fallback);
   if (!taken(base)) return base;
   for (let n = 2; ; n++) {
     const suffix = `-${n}`;
-    const head = base.slice(0, 64 - suffix.length).replace(/-+$/g, '') || 'widget';
+    const head = base.slice(0, 64 - suffix.length).replace(/-+$/g, '') || fallback;
     const candidate = head + suffix;
     if (!taken(candidate)) return candidate;
   }
