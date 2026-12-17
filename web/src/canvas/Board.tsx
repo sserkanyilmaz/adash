@@ -1128,7 +1128,9 @@ export const Board = memo(
     const onGestureChange = (e: Event) => {
       if (!safariPinch) return;
       e.preventDefault();
-      if (!gestureToBoard) return;
+      // iOS touch pinch: the pointer pinch (pinchViewport) already zooms and pans; applying the
+      // gesture scale too makes the two fight. Gesture events only drive trackpad pinches.
+      if (!gestureToBoard || touches.current.size > 0) return;
       const g = e as GestureEv;
       store.set(zoomAt(store.get(), toLocal(g.clientX, g.clientY), gStart * g.scale));
       wheeling();

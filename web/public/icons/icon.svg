@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Full-bleed square: iOS and maskable launchers round the corners themselves.
+       Everything that matters stays inside the central 80% (maskable safe zone). -->
+  <rect width="512" height="512" fill="#eeedea"/>
+  <g fill="#c9c8c3">
+    <circle cx="96" cy="96" r="6"/><circle cx="176" cy="96" r="6"/><circle cx="256" cy="96" r="6"/><circle cx="336" cy="96" r="6"/><circle cx="416" cy="96" r="6"/>
+    <circle cx="96" cy="416" r="6"/><circle cx="176" cy="416" r="6"/><circle cx="256" cy="416" r="6"/><circle cx="336" cy="416" r="6"/><circle cx="416" cy="416" r="6"/>
+  </g>
+  <rect x="124" y="132" width="150" height="150" rx="30" fill="#0071e3"/>
+  <path d="M154 238l32-34 26 22 34-46" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="294" y="132" width="94" height="94" rx="10" fill="#ffd60a" transform="rotate(4 341 179)"/>
+  <rect x="124" y="302" width="264" height="80" rx="24" fill="#ffffff"/>
+  <rect x="150" y="328" width="120" height="12" rx="6" fill="#1d1d1f"/>
+  <rect x="150" y="350" width="80" height="10" rx="5" fill="#8e8e93"/>
+  <rect x="294" y="246" width="94" height="36" rx="18" fill="#1d1d1f"/>
+</svg>

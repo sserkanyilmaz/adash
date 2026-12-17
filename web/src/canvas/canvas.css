@@ -278,6 +278,21 @@
     width: 18px;
     height: 18px;
   }
+
+  /* 18px dot + 2 x 13px = 44px finger target (HIG minimum). */
+  .cv-handle::before {
+    inset: -13px;
+  }
+
+  .zoom-btn,
+  .zoom-pct,
+  .zoom-fit {
+    height: 36px;
+  }
+
+  .zoom-btn {
+    width: 36px;
+  }
 }
 
 /* iframe shield: unselected iframes never steal pointer/wheel; during any gesture none do. */
@@ -549,7 +564,7 @@
 .add-menu {
   position: fixed;
   width: 300px;
-  max-height: min(580px, calc(100vh - 20px));
+  max-height: min(580px, calc(var(--vv-h, 100dvh) - 20px));
   overflow: auto;
   overscroll-behavior: contain;
   padding: 6px 6px 8px;
@@ -722,6 +737,12 @@
     padding: 0;
   }
 
+  @media (pointer: coarse) {
+    .zoom-fit {
+      width: 36px;
+    }
+  }
+
   .add-catcher {
     background: var(--scrim);
     animation: fade var(--dur-fade) var(--ease-out-quick);
@@ -733,7 +754,7 @@
     top: auto !important;
     bottom: 0;
     width: auto;
-    max-height: 78vh;
+    max-height: calc(var(--vv-h, 100dvh) * 0.78);
     padding-bottom: max(12px, env(safe-area-inset-bottom));
     border-radius: 24px 24px 0 0;
     transform-origin: bottom center;

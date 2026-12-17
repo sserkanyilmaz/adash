@@ -303,6 +303,9 @@ body {
   /* No browser pinch-zoom of the page anywhere (the board zooms itself; touch-action is
      intersected down the tree, so nothing inside can re-enable it). Panning inside stays. */
   touch-action: pan-x pan-y;
+  /* iOS landscape would otherwise inflate text sizes on its own. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
@@ -2380,6 +2383,13 @@ tr:hover .row-del,
   font-weight: var(--w-semibold);
 }
 
+/* Tablet width with the agent field open: the field needs the room, tabs step down a row. */
+@media (min-width: 900px) and (max-width: 1279px) {
+  .topbar:has(.voice-compose) .board-switch {
+    top: calc(max(18px, env(safe-area-inset-top)) + 58px);
+  }
+}
+
 @media (max-width: 899px) {
   /* Not enough room between the date and the action buttons: tabs get their own row. */
   .board-switch {
@@ -2391,5 +2401,114 @@ tr:hover .row-del,
 @media (max-width: 619px) {
   .board-switch {
     top: calc(max(10px, env(safe-area-inset-top)) + 48px);
+  }
+}
+
+/* ---------- phones, tablets, Home Screen app ----------
+   Visual viewport vars (--vv-top, --vv-h) come from components/mobileViewport.ts:
+   sheets sit in the part of the screen the on-screen keyboard leaves free. */
+
+.scrim {
+  bottom: auto;
+  top: var(--vv-top, 0px);
+  height: var(--vv-h, 100dvh);
+}
+
+.sheet {
+  max-height: calc(var(--vv-h, 100dvh) - 40px);
+}
+
+@media (max-width: 619px) {
+  .sheet {
+    max-height: calc(var(--vv-h, 100dvh) * 0.86);
+  }
+
+  /* One row: the date gives way first (weekday, then the whole pill), the buttons never leave the screen. */
+  .topbar {
+    gap: 8px;
+  }
+
+  .topbar-date {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .topbar-actions {
+    flex: none;
+    min-width: 0;
+    margin-left: auto;
+  }
+
+  /* Offline shrinks to a dot (the text stays for screen readers and the title tooltip). */
+  .offline {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    padding: 0;
+    font-size: 0;
+    border-radius: 50%;
+    background: var(--sys-orange);
+  }
+
+  .topbar-actions .btn-material {
+    flex: none;
+  }
+
+  .topbar:has(.offline) .weekday {
+    display: none;
+  }
+
+  .voice-label {
+    max-width: 120px;
+  }
+
+  .topbar:has(.voice-btn.has-label) .topbar-date {
+    display: none;
+  }
+
+  /* Typing to the agent: the field takes the whole row. */
+  .topbar:has(.voice-compose) .topbar-date,
+  .topbar:has(.voice-compose) .offline {
+    display: none;
+  }
+
+  .topbar:has(.voice-compose) .topbar-actions,
+  .topbar:has(.voice-compose) .voice {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .voice-compose {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto;
+  }
+}
+
+@media (pointer: coarse) {
+  /* 16px or more: iOS never zooms the page to a focused field (maximum-scale=1 is the second guard). */
+  .voice-input,
+  .board-pop .field,
+  .sheet .field,
+  .scrim input,
+  .scrim textarea,
+  .settings .field {
+    font-size: 16px;
+  }
+
+  /* A long press to drag a card must not start a text selection or the callout. */
+  .cv-item:not(.is-selected) .card-body {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .board-tab {
+    height: 36px;
+  }
+
+  .board-add {
+    width: 36px;
   }
 }
