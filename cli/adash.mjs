@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // adash CLI: zero-dependency client for the adash HTTP API
-// (see docs/SPEC.md "CLI" and docs/SPEC-v2.md "CLI additions").
+// (agent guide: cli/README.md; contract: shared/types.ts).
 // Plain ESM, runs with bare `node` (>=22), uses global fetch.
 // v2: the board is an infinite free-form canvas; x, y, w, h are PIXELS (x/y may be negative), z = stacking order.
 

@@ -52,7 +52,7 @@ export type WebMode =
   | 'card';
 
 /**
- * Decides what the web widget shows (docs/SPEC-v2.md "web").
+ * Decides what the web widget shows (docs/ARCHITECTURE.md).
  * `preview` undefined = still loading; null = the preview request itself failed
  * (endpoint missing/unreachable), in which case we try the iframe.
  */

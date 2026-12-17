@@ -1,13 +1,14 @@
 [Unit]
-Description=adash-voice: adash.example mikrofonu icin konusma->yazi->bot botu gecidi (172.17.0.1:4323)
+Description=adash-voice: speech-to-text for the adash mic, hands text to adash-agent (172.17.0.1:4323)
 After=network-online.target docker.service
 Wants=docker.service
 
 [Service]
-# faster-whisper `home` kullanicisinin site-packages'inda kurulu.
-User=home
+# Placeholder user: the account whose site-packages hold faster-whisper. Change it (and the
+# huggingface cache path below) to yours.
+User=voice
 ExecStart=/usr/bin/python3 -u /opt/adash-voice/adash_voice.py
-# VOICE_KEY (adash ile ortak), VOICE_HOOK_FILE (bot webhook adresi, gizli)
+# VOICE_KEY (shared with adash), VOICE_AGENT_URL, VOICE_AGENT_KEY (shared with adash-agent)
 EnvironmentFile=/etc/adash-voice.env
 Restart=always
 RestartSec=5
@@ -15,7 +16,8 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 # torch/dill need a writable temp dir at import time.
 PrivateTmp=yes
-ReadWritePaths=/home/home/.cache/huggingface
+# Model download cache of the User above (placeholder path).
+ReadWritePaths=/home/voice/.cache/huggingface
 Nice=5
 
 [Install]

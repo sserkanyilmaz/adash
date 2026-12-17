@@ -1,5 +1,5 @@
 /* adash: calm, Apple-native look. Plain CSS, light + dark via prefers-color-scheme.
-   Design decisions and sources: docs/DESIGN.md. Every colour, shadow, radius and
+   Design notes: docs/ARCHITECTURE.md. Every colour, shadow, radius and
    motion value used by the app is a token here; component CSS reads tokens only. */
 
 :root {

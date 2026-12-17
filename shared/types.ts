@@ -1,5 +1,5 @@
 /**
- * adash shared contract (see docs/SPEC.md, extended and overridden by docs/SPEC-v2.md).
+ * adash shared contract (design notes: docs/ARCHITECTURE.md).
  *
  * This file is the ONLY coupling point between the server, web and CLI lanes.
  * Server and web import it directly; the CLI (plain .mjs) mirrors the wire

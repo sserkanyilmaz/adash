@@ -1,5 +1,5 @@
 /*
- * adash board: smoothness layer (design brief §3). Loaded after canvas.css.
+ * adash board: smoothness layer (docs/ARCHITECTURE.md, Performance). Loaded after canvas.css.
  * State classes on .board, all toggled from Board.tsx without React renders:
  *   is-moving   the viewport changed in the last 160ms (wheel, drag-pan, pinch, glide, camera spring)
  *   is-zooming  ...and its zoom differs from the last settled zoom

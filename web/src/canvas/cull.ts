@@ -1,5 +1,5 @@
 /**
- * Off-screen culling for the board (design brief §3.7). Items far outside the
+ * Off-screen culling for the board (docs/ARCHITECTURE.md, Performance). Items far outside the
  * viewport get `content-visibility: hidden`: the DOM, React state and iframe
  * documents stay alive, only their layout and paint are skipped.
  */

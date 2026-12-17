@@ -3,7 +3,7 @@ import type { SettingsProps, WidgetProps } from './props';
 import { WebView } from './v2/WebView';
 
 /**
- * "web": a mini browser card (docs/SPEC-v2.md). Cross-origin pages load in an
+ * "web": a mini browser card (docs/ARCHITECTURE.md). Cross-origin pages load in an
  * iframe sandboxed with exactly "allow-scripts allow-same-origin allow-forms allow-popups";
  * same-origin, non-http(s) or unframeable pages show the link card instead.
  */

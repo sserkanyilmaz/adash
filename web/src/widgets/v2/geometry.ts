@@ -7,7 +7,7 @@ export const IMAGE_AUTO_MAX_SIDE = 400;
 /**
  * New size for an image widget once the photo's natural size is known, or null
  * to leave it alone. Only a widget still at the default size is resized
- * (docs/SPEC-v2.md: "resizes to the image's aspect ratio after load when the
+ * ("resizes to the image's aspect ratio after load when the
  * size was defaulted"); a size the user or an agent chose is kept.
  * Landscape keeps the default width; portrait keeps it within IMAGE_AUTO_MAX_SIDE tall.
  */

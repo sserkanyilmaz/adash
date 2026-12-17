@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "description": "Personal Apple-style widget dashboard driven by humans and AI agents",
+  "license": "MIT",
+  "repository": "github:sserkanyilmaz/adash",
   "bin": {
     "adash": "cli/adash.mjs"
   },

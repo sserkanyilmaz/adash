@@ -1,5 +1,5 @@
 /**
- * Paste / drop classification (docs/SPEC-v2.md "Canvas UI" > Creating). Pure.
+ * Paste / drop classification. Pure.
  * - a URL: YouTube/Spotify -> embed, image extension -> image, else -> link
  * - other text -> sticky
  * Image files are handled by the board (upload first), not here.

@@ -1,87 +1,154 @@
 # adash
 
-Kişisel, sınırsız bir pano. Apple Freeform hissinde tek bir tuval: fotoğraf bırak, sağa-sola-yukarı-aşağı kaydır, yakınlaş; canlı veri widget'larını, medyayı ve plan araçlarını yan yana koy. Hem sen tarayıcıdan, hem AI agent'lar CLI ya da HTTP API ile ekler, taşır, günceller, siler. Her widget bir veritabanı satırı; tarayıcı değişiklikleri canlı (SSE) gösterir.
+A self-hosted, infinite canvas dashboard in the style of Apple Freeform. Drop photos, pan in every
+direction, zoom, and put live data widgets, media and planning tools side by side. You edit it in
+the browser; AI agents edit it through a zero-dependency CLI or the HTTP API. Every widget is a
+database row, and the browser shows every change live over SSE.
 
-13 widget tipi:
+The UI and CLI output are in Turkish.
 
-| grup | tipler |
+Stack: Node 22 + Hono + SQLite (`node:sqlite`, no native deps) on the server, React 18 + Vite in
+the browser, a plain Node script as the CLI. Design notes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Widgets
+
+13 types:
+
+| group | types |
 |---|---|
-| Veri | `log` (tarihli kâr/zarar satırları), `stat` (tek büyük sayı), `chart` (çizgi/çubuk), `table`, `custom` (sandbox iframe içinde serbest HTML) |
-| Medya | `image` (fotoğraf), `embed` (YouTube / Spotify), `web` (mini tarayıcı), `link` (önizlemeli bağlantı) |
-| Plan | `note` (markdown not), `todo` (işaretlenebilir liste), `sticky` (renkli kâğıt not), `frame` (widget'ları gruplayan alan) |
+| Data | `log` (dated rows with signed amounts, total, sparkline), `stat` (one big number), `chart` (line or bar), `table`, `custom` (your HTML in a sandboxed iframe; with JS it becomes a live card) |
+| Media | `image` (photo), `embed` (YouTube / Spotify player), `web` (mini browser), `link` (preview card) |
+| Plan | `note` (markdown), `todo` (checklist), `sticky` (colored paper note), `frame` (titled area that groups widgets) |
 
-Koordinatlar dünya pikseli: `x`, `y` negatif olabilir, sınır yok; `z` üst üste binme sırası (büyük = önde).
+There can be several boards (tabs at the top), each its own canvas. Coordinates are world pixels:
+`x` and `y` may be negative and there is no edge; `z` is the stacking order (higher = in front).
 
-## Tuvalde kullanım
+## Using the canvas
 
-- **Kaydır:** boş alanı sürükle, iki parmakla kaydır ya da tekerlek; her yerden Space + sürükle.
-- **Yakınlaş:** pinch, ⌘/Ctrl + tekerlek, sağ alttaki − % + düğmeleri, "Tümünü sığdır", ⌘0 / ⌘+ / ⌘−.
-- **Ekle:** sağ üstteki "+" ya da boş alana çift tık; fotoğraf dosyası sürükle-bırak; yapıştır (fotoğraf, YouTube/Spotify linki, başka link ya da düz metin → yapışkan not).
-- **Düzenle:** tıkla = seç. Başlıktan sürükle (sticky, foto, çerçeve: her yerinden), köşeden boyutlandır, Shift ile çoklu seçim, Delete ile sil ("Geri al" 5 sn), oklarla 1 px (Shift: 10 px) kaydır. Alt basılıyken 8 px ızgaraya yapışmaz.
+- **Pan:** drag empty space, scroll with two fingers or the mouse wheel, or hold Space and drag.
+- **Zoom:** pinch, Cmd/Ctrl + wheel, the - % + buttons at the bottom right, fit-all, Cmd 0 / Cmd + / Cmd -.
+- **Add:** the "+" button or double-click on empty space; drag image files in; paste an image, a YouTube/Spotify link (player), another link (preview card) or plain text (sticky note).
+- **Edit:** click to select. Drag by the title strip (sticky, photo and frame: anywhere), resize from the corner, Shift for multi-select, Delete to remove (undo for 5 s), arrow keys move 1 px (Shift: 10 px). Positions snap to an 8 px grid; hold Alt to place freely.
 
-## Çalıştırma
+## Run
 
-Gerekenler: Node 22+, pnpm 10.
+Needs Node 22.5+ and pnpm 10.
 
 ```sh
 pnpm install
-pnpm build          # web arayüzünü web/dist'e derler
-pnpm start          # API + arayüz: http://localhost:4321
+pnpm build          # builds the web UI into web/dist
+pnpm start          # API + UI on http://localhost:4321
 ```
 
-Geliştirme: `pnpm dev:server` ve ayrı terminalde `pnpm dev:web` (Vite; `/api` ve `/uploads` sunucuya yönlenir).
+Development: `pnpm dev:server` and, in a second terminal, `pnpm dev:web` (Vite; `/api` and
+`/uploads` are proxied to the server).
 
 Docker:
 
 ```sh
-docker compose up -d --build   # http://localhost:4321; veri adash-data volume'unda: /data/adash.db + /data/uploads/
+docker compose up -d --build   # http://localhost:4321; data in the adash-data volume: /data/adash.db + /data/uploads/
 ```
 
-v1 (12 kolonlu ızgara) veritabanı ilk açılışta kendiliğinden piksele çevrilir (`PRAGMA user_version` 0 → 1, tek transaction, satır kaybı yok). Yine de önce `adash.db` dosyasını yedekle.
+Older databases are migrated on first start (`PRAGMA user_version`, one transaction, no rows
+lost). Back up `adash.db` before upgrading anyway.
 
-Ortam değişkenleri:
+### Environment
 
-| değişken | varsayılan | ne |
+Server:
+
+| variable | default | meaning |
 |---|---|---|
-| `PORT` | `4321` | sunucu portu |
-| `HOST` | tüm arayüzler | dinlenen adres. Sadece bu makine için `HOST=127.0.0.1`. Docker'da boş bırak. |
-| `ADASH_DB` | `./data/adash.db` | SQLite dosyası. Yüklenen fotoğraflar yanındaki `uploads/` klasörüne gider. |
-| `ADASH_TOKEN` | yok | Ayarlıysa GET dışı her `/api` isteği ve `/api/preview` `Authorization: Bearer <token>` ister. Tarayıcıda bir kez `http://localhost:4321/?token=<token>` aç. Sunucu LAN'a ya da Docker ile açıksa token ayarla. |
-| `ADASH_URL` | `http://localhost:4321` | CLI'ın bağlandığı adres |
+| `PORT` | `4321` | server port |
+| `HOST` | all interfaces | listen address. `HOST=127.0.0.1` for this machine only. Leave it empty in Docker. |
+| `ADASH_DB` | `./data/adash.db` | SQLite file. Uploaded photos go to `uploads/` next to it. |
+| `ADASH_TOKEN` | none | When set, every non-GET `/api` request and `/api/preview` need `Authorization: Bearer <token>`. Open `http://localhost:4321/?token=<token>` once in each browser; the page stores it. Set a token whenever the server is reachable from other machines. |
+| `ADASH_VOICE_URL` | none | Voice service endpoint, e.g. `http://host.docker.internal:4323/voice`. Unset = voice off and the mic button hidden. |
+| `ADASH_VOICE_KEY` | none | Sent to the voice service as `X-Voice-Key`. |
+| `ADASH_HTTPS_URL` | none | The https address of this dashboard. Browsers allow the mic only on https; when the page is opened over http, the mic button offers to switch to this address. |
 
-Güvenlik notları: JSON yazma istekleri `Content-Type: application/json` ister (başka sitelerin tarayıcıdan yazmasını engeller). Yüklemeler yalnızca PNG/JPEG/WebP/GIF/AVIF, en çok 15 MB, içerik baytlarıyla doğrulanır; SVG/HTML reddedilir. `/api/preview` yalnızca http(s) çeker ve sayfanın kendisini hiç döndürmez; ama yerel ağdaki adresleri de çekebilir, bu yüzden token açıkken token ister.
+CLI:
 
-## CLI örnekleri
+| variable | default | meaning |
+|---|---|---|
+| `ADASH_URL` | `http://localhost:4321` | server the CLI talks to |
+| `ADASH_TOKEN` | none | sent as `Authorization: Bearer <token>` |
+| `ADASH_ACTOR` | none | names the writer (e.g. `claude`); the page shows those writes as agent progress |
+| `ADASH_BOARD` | first board | default board for new widgets |
+| `ADASH_SOCKET` | none | talk HTTP over this unix socket instead of `ADASH_URL` (used by adash-agent) |
 
-`cli/adash.mjs` bağımlılıksız; `node cli/adash.mjs ...` ya da `pnpm link --global` sonrası `adash ...`.
+### Security notes
+
+- JSON writes must be sent as `Content-Type: application/json`, which stops other sites from writing through your browser.
+- Uploads: PNG, JPEG, WebP, GIF or AVIF only, max 15 MB, checked by their content bytes; SVG and HTML are rejected.
+- `custom` widgets run in `<iframe sandbox="allow-scripts">` without same-origin access; they cannot reach the API or cookies.
+- `/api/preview` (link cards) fetches only http(s) and never returns the page itself, but it can reach addresses on your LAN. That is why it needs the token when one is set.
+
+### Home Screen (iPhone / iPad)
+
+The UI ships a web app manifest and icons (`web/public`). In Safari, Share > Add to Home Screen
+opens adash full screen like an app. The microphone needs the https address (`ADASH_HTTPS_URL`),
+so add that one to the Home Screen if you use voice.
+
+## CLI
+
+`cli/adash.mjs` has no dependencies: run `node cli/adash.mjs ...`, or `adash ...` after
+`pnpm link --global`.
 
 ```sh
-adash new log "Günlük Kârlar" --id karlar
-adash add karlar "LP" -150 --date "12 Kasım"
-adash add karlar "BTC 50x" 3500 --date "13 Kasım"   # pano: toplam +3.350 $
-
-adash img ./tatil.jpg --caption "Kaş"                 # yükler + fotoğraf widget'ı
+adash img ./holiday.jpg --caption "Beach"         # uploads + creates a photo widget
 adash embed "https://youtu.be/dQw4w9WgXcQ"
-adash sticky "Süt al" --color pink
-adash new todo "Yapılacaklar" --id yap
-adash todo yap "Faturayı öde"                         # satır ekler; id: adash get yap
-adash done yap <itemId>
-adash frame "Hafta planı" --x -600 --y -400
-adash move yap --x -560 --y -340 --z 10
+adash sticky "Buy milk" --color pink
+adash new todo "Tasks" --id tasks
+adash todo tasks "Pay the bill"                   # adds a row; ids: adash get tasks
+adash done tasks <itemId>
+adash frame "Week plan" --x -600 --y -400
+adash move tasks --x -560 --y -340 --z 10
 
-adash ls                                              # tip, id, x,y, w×h, z + boş alan önerisi
-adash api GET /api/schema                             # ham API
+adash ls                                          # type, id, x,y, w x h, z, plus free spots
+adash api GET /api/schema                         # raw API
 ```
 
-Tüm komutlar: `adash --help`, tek komut: `adash <komut> --help`.
+All commands: `adash --help`; one command: `adash <command> --help`. The guide for AI agents
+(canvas model, placement rules, live JS cards, every command with examples) is
+[cli/README.md](cli/README.md). In short: look first with `adash ls --json` / `adash schema --json`,
+reuse existing widgets, place new ones in free space. Types: `shared/types.ts`.
 
-## Agent kullanımı
+## Optional: voice + agent
 
-Agent'lar için kurallar ve örnekler: [cli/README.md](cli/README.md). Kısaca: önce `adash ls --json` / `adash schema --json` ile bak, var olan widget'ı tekrar kullan, boş alana yerleştir. Sözleşme: [docs/SPEC.md](docs/SPEC.md) + [docs/SPEC-v2.md](docs/SPEC-v2.md) (çakışırsa v2 geçerli), tipler: `shared/types.ts`.
+The mic button and message box let you tell an agent what to put on the board. Nothing here is
+needed for the dashboard itself.
 
-## Kontroller
+```
+browser (mic or message box)
+  -> adash POST /api/voice                   (audio or {text}, plus the open board)
+  -> adash-voice                             (faster-whisper speech-to-text)
+  -> adash-agent POST /run                   (queue, one run at a time)
+  -> Claude Code headless (Codex as fallback)
+  -> adash CLI -> unix-socket proxy in adash-agent (adds the token) -> adash /api/*
+adash-agent -> POST /api/agent/event -> SSE "agent" events -> progress and reply in the browser
+```
+
+- [deploy/adash-voice](deploy/adash-voice/README.md): a small Python service. `large-v3-turbo` takes about 0.5 s per command on a GPU and 10-15 s on CPU.
+- [deploy/adash-agent](deploy/adash-agent/README.md): a Node service that runs Claude Code / Codex.
+
+The agents read untrusted text (the transcript, and web page titles stored on the board), so
+adash-agent contains them:
+
+- its own system user, with its own `HOME` and its own Claude/Codex logins;
+- agents never see the adash token: their CLI talks to a unix socket that the service proxies to `/api/*`;
+- Claude may only run `adash` through Bash (no web, file or MCP tools); Codex runs in its sandbox with networking off;
+- the CLI runs under Node's permission model and can read only the agent's work dir;
+- an iptables owner filter blocks every LAN/tailnet address except the adash server (systemd's `IPAddressDeny` does nothing inside LXC);
+- a hardened systemd unit hides `/home`, `/root` and the docker socket and keeps the filesystem read-only.
+
+## Checks
 
 ```sh
 pnpm typecheck && pnpm test && node --test cli/ && pnpm build
-pnpm e2e            # gerçek sunucu (port 4341) + gerçek CLI: v1 senaryosu, yükleme, önizleme, todo, taşıma, z, v1→v2 göç
+pnpm e2e            # real server (port 4341) + real CLI: upload, preview, todo, move, z, migration
+bash scripts/check-public.sh   # no hostnames, LAN addresses or secrets in the tree
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE).

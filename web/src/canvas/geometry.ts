@@ -1,5 +1,5 @@
 /**
- * Pure canvas math (docs/SPEC-v2.md "Canvas UI"). No DOM, no React: everything
+ * Pure canvas math (docs/ARCHITECTURE.md). No DOM, no React: everything
  * here is unit-tested in geometry.test.ts.
  *
  * Coordinate model: a Viewport {x, y, zoom} maps world -> screen as

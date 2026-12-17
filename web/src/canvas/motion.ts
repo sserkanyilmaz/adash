@@ -22,7 +22,7 @@ export const WHEEL_BURST_GAP_MS = 200;
 
 /**
  * Decide whether a wheel burst comes from a notched mouse wheel or a trackpad
- * (design brief §3.5 heuristic [est]). Only the first event of a burst decides:
+ * (heuristic). Only the first event of a burst decides:
  * a mouse sends lines (Firefox), or whole-number vertical steps of >= 50 px.
  * A trackpad sends small, often fractional deltas on both axes, already
  * smoothed and with momentum by the OS.
@@ -85,7 +85,7 @@ export interface PanSample {
   y: number;
 }
 
-/** Velocity is measured over the last 80 ms of pointer movement (brief §3.6). */
+/** Velocity is measured over the last 80 ms of pointer movement. */
 export const INERTIA_WINDOW_MS = 80;
 /** Per-millisecond velocity decay (UIScrollView .normal = 0.998 [unverified]). */
 export const INERTIA_DECAY = 0.998;
@@ -147,7 +147,7 @@ export function inertiaDistance(v: Point, decay = INERTIA_DECAY): number {
 // Camera spring (zoom buttons, fit, reset)
 // ---------------------------------------------------------------------------
 
-/** SwiftUI .smooth spring duration for camera moves (brief §4.2: d = 0.45 s, bounce 0). */
+/** SwiftUI .smooth spring duration for camera moves (d = 0.45 s, bounce 0). */
 export const CAMERA_SPRING_MS = 450;
 
 /**

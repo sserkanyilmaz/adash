@@ -1,5 +1,5 @@
 /**
- * The free-form infinite board (docs/SPEC-v2.md "Canvas UI").
+ * The free-form infinite board (docs/ARCHITECTURE.md).
  *
  * - World layer: one div with transform translate(x,y) scale(zoom); widgets are
  *   absolutely positioned in world pixels inside it.

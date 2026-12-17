@@ -1,5 +1,5 @@
 /**
- * Pure URL helpers shared by server and web (docs/SPEC-v2.md):
+ * Pure URL helpers shared by server and web (docs/ARCHITECTURE.md):
  * - safe-URL checks for anything rendered into href/src,
  * - URL -> embeddable player mapping for YouTube and Spotify,
  * - classification of a pasted/dropped URL (embed / image / link).

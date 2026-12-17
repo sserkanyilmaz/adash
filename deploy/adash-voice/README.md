@@ -1,26 +1,103 @@
-# adash-voice (host servisi)
+# adash-voice
 
-adash.example mikrofonu: tarayıcı → adash `POST /api/voice` → bu servis (faster-whisper, CPU) → bot kutusundaki Bot botunun webhook'u → bot `adash` ile panoya koyar.
+Speech-to-text gateway for the adash microphone and message box. Optional: adash runs fine
+without it, and the mic button stays hidden until `ADASH_VOICE_URL` is set.
 
-| Parça | Yer |
+```
+browser mic / message box -> adash POST /api/voice -> adash-voice (faster-whisper) -> adash-agent POST /run
+```
+
+- `POST /voice`: body is raw audio (webm, ogg, mp4, wav) or JSON `{text}` (a typed message, no
+  transcription). Header `X-Voice-Key`. Answers `{text, delivered, run?, error?}`.
+- `GET /health`: `{ok, model, device, agent}`.
+
+adash adds the board open in the browser as `X-Adash-Board` / `X-Adash-Board-Name`
+(URL-encoded); the service passes it to the agent as `board: {id, name}`. Transcripts and keys
+are not logged, only lengths and timings.
+
+## Files
+
+| file | installed to |
 |---|---|
-| Servis | `/opt/adash-voice/adash_voice.py`, `adash-voice.service`, dinler `172.17.0.1:4323` (docker köprüsü) |
-| Ayar | `/etc/adash-voice.env` (`VOICE_KEY`, `VOICE_MODEL`, `VOICE_HOOK_FILE`), 0640 root:home |
-| Bot webhook adresi | `/etc/adash-voice.hook` (gizli; kutuda `/home/bot/.adash-voice-hook`'tan kopyalanır) |
-| Kutuya yol | LXD proxy device `hooks`: host `127.0.0.1:18800` → kutu `127.0.0.1:8800` |
-| adash tarafı | deploy env: `ADASH_VOICE_URL=http://host.docker.internal:4323/voice`, `ADASH_VOICE_KEY`, `ADASH_HTTPS_URL` |
-| https (mikrofon şartı) | `tailscale serve --https 8446` → `127.0.0.1:4321` |
+| `adash_voice.py` | `/opt/adash-voice/adash_voice.py` |
+| `adash-voice.service` | `/etc/systemd/system/adash-voice.service` |
+| your settings | `/etc/adash-voice.env` (`chmod 600`, read by systemd as root) |
 
-Model: `large-v3-turbo`, GPU (`VOICE_DEVICE=cuda`, float16, ~2,4 GB VRAM), komut başına 0,4-0,7 sn; GPU açılmazsa servis CPU int8'e düşer (10-16 sn). Ölçüm 2026-11-16, 3 sn'lik ses: CPU'da `small` 3 sn ama Türkçe'de yetersiz (kullanıcı reddetti), `medium` 12 sn, `large-v3-turbo` 16 sn; GPU'da turbo karışık TR/EN cümleyi hatasız yazdı, `large-v3` 'Panoya'yı 'Fano'ya' yazdı. GPU için another GPU job (vLLM) durduruldu (2026-11-16, kullanıcı isteği). Değiştirmek: `/etc/adash-voice.env` içinde `VOICE_MODEL=`, sonra `sudo systemctl restart adash-voice`.
+## Model
 
-Güncelleme: `scp adash_voice.py server:/tmp/ && ssh server 'sudo install -m 644 /tmp/adash_voice.py /opt/adash-voice/ && sudo systemctl restart adash-voice'`.
-Sağlık: `curl http://172.17.0.1:4323/health` → `{"ok":true,"model":…,"hook":true}`. Log: `journalctl -u adash-voice` (metin ve webhook adresi loglanmaz).
+Default `large-v3-turbo`. On a GPU (`VOICE_DEVICE=cuda`, float16) a short command takes about
+0.5 s. If CUDA is missing or the GPU is full, the service falls back to CPU int8, which takes
+10-15 s per command. Smaller models are faster on CPU but noticeably worse on Turkish and on
+mixed Turkish/English sentences. `VOICE_PROMPT` primes the model with example sentences so
+English terms inside Turkish speech (widget, dashboard, todo) come out right; change it for
+another language.
 
-Webhook adresi: the bot adresi mail/webhook ile başlayan çalışmada bota vermez; kullanıcı bota sohbette "dash sesli komut adresini dosyaya yaz" der, bot kutuda `/home/bot/.adash-voice-hook` yazar. `adash-voice-hook-sync.timer` (dakikada bir, `/opt/adash-voice/hook-sync.sh`) dosyayı `/etc/adash-voice.hook`'a kopyalar; servis her istekte dosyayı okur, restart gerekmez.
+## Environment (`/etc/adash-voice.env`)
 
-## https://adash.example (mikrofon için)
-Safari http sayfada mikrofonu açmaz. reverse proxy'e `adash.example` için self-signed sertifika (#56, CA değil, 2029-02-18'de biter) bağlı; `advanced_config` yalnız `GET /` isteğini https'e yönlendirir, http API (adash CLI, `ADASH_URL=http://adash.example`) aynen çalışır. Mac'te sertifika `~/.config/adash/dash-home-cert.pem`, login keychain'de SSL için güvenli (`security add-trusted-cert -r trustRoot -p ssl`). Başka cihaz: sertifikaya güven ekle ya da `https://adash.example.ts.net:8446` kullan. Geri alma: host #73 `certificate_id: 0`, `advanced_config: ""`; Mac'te `security remove-trusted-cert ~/.config/adash/dash-home-cert.pem`.
+| variable | default | meaning |
+|---|---|---|
+| `VOICE_HOST` | `172.17.0.1` | listen address. The default is the docker bridge, so only containers on this host (and the host) reach it. |
+| `VOICE_PORT` | `4323` | listen port |
+| `VOICE_KEY` | empty | required `X-Voice-Key`; same value as `ADASH_VOICE_KEY` in adash. Empty = no check (do not leave it empty). |
+| `VOICE_MODEL` | `large-v3-turbo` | faster-whisper model name |
+| `VOICE_DEVICE` | `cuda` | `cuda` tries the GPU first; anything else = CPU |
+| `VOICE_COMPUTE` | `float16` | GPU compute type |
+| `VOICE_THREADS` | `10` | CPU threads for the CPU fallback |
+| `VOICE_PROMPT` | Turkish/English example | initial prompt for the model |
+| `VOICE_AGENT_URL` | empty | adash-agent endpoint, e.g. `http://192.0.2.20:4324/run`. Empty = transcripts are not delivered. |
+| `VOICE_AGENT_KEY` | empty | sent as `X-Agent-Key`; same value as `AGENT_KEY` in adash-agent |
 
-Bot ilerlemesi: `adash-gate` kutudan gelen her yazmaya `X-Adash-Actor: bot` ekler; sunucu bunu SSE `change` olayına `actor` olarak koyar, mikrofon hapı "Bot panoya koyuyor / Yapıldı" adımlarını bundan çıkarır (8 sn sessizlik = bitti).
+Example:
 
-Pano: adash isteğe `X-Adash-Board` / `X-Adash-Board-Name` (URL-encoded) başlıklarını ekler (tarayıcıda açık olan pano). Servis bunu webhook gövdesine `pano: {id, ad}` olarak ve `ne_yap` metnine "şu an X panosuna bakıyor, `--board X` kullan" diye koyar; bot hangi panoda çalışacağını buradan bilir.
+```sh
+VOICE_KEY=<long random string>
+VOICE_AGENT_URL=http://192.0.2.20:4324/run
+VOICE_AGENT_KEY=<another long random string>
+```
+
+## Install
+
+```sh
+# 1. faster-whisper for the user that runs the service (the unit uses the placeholder user `voice`).
+sudo useradd --system --create-home voice
+sudo -u voice pip install --user faster-whisper
+
+# 2. Service files.
+sudo install -d /opt/adash-voice
+sudo install -m 644 adash_voice.py /opt/adash-voice/
+sudo install -m 600 /dev/null /etc/adash-voice.env   # then fill it in (see above)
+sudo install -m 644 adash-voice.service /etc/systemd/system/
+# Edit User= and ReadWritePaths= in the unit if you use another user.
+sudo systemctl daemon-reload
+sudo systemctl enable --now adash-voice
+```
+
+The first start downloads the model into the user's `~/.cache/huggingface`.
+
+Update: copy the new `adash_voice.py` to `/opt/adash-voice/` and `sudo systemctl restart adash-voice`.
+Change the model: set `VOICE_MODEL=` in `/etc/adash-voice.env`, then restart.
+
+Health and logs:
+
+```sh
+curl http://172.17.0.1:4323/health      # {"ok":true,"model":"large-v3-turbo","device":"cuda","agent":true}
+journalctl -u adash-voice -f
+```
+
+## Connecting adash
+
+When adash runs in Docker on the same host (see `docker-compose.yml`, which maps
+`host.docker.internal` to the host gateway), set in adash's environment:
+
+```sh
+ADASH_VOICE_URL=http://host.docker.internal:4323/voice
+ADASH_VOICE_KEY=<same as VOICE_KEY>
+ADASH_HTTPS_URL=https://adash.example   # optional, see below
+```
+
+Browsers allow the microphone only on https (or localhost). Put adash behind something that
+serves it over https with a certificate the device trusts, for example `tailscale serve` or any
+reverse proxy. `ADASH_HTTPS_URL` is that https address; when the page is opened over plain http,
+the mic button points the user there. The CLI can keep using plain http.
+
+The agent side is described in [../adash-agent/README.md](../adash-agent/README.md).
