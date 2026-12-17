@@ -210,10 +210,51 @@ describe('change event actor', () => {
         headers: { 'Content-Type': 'application/json', ...(actor ? { 'X-Adash-Actor': actor } : {}) },
         body: JSON.stringify({ type: 'sticky', title: 'x' }),
       });
-    expect((await post('Bot')).status).toBe(201);
+    expect((await post('Claude')).status).toBe(201);
     expect((await post('not valid!')).status).toBe(201);
     expect((await post()).status).toBe(201);
     close();
-    expect(seen.map((e) => (e as { actor?: string }).actor)).toEqual(['bot', undefined, undefined]);
+    expect(seen.map((e) => (e as { actor?: string }).actor)).toEqual(['claude', undefined, undefined]);
+  });
+});
+
+describe('agent progress', () => {
+  const send = (a: AdashApp, body: unknown, headers: Record<string, string> = {}) =>
+    a.app.request('/api/agent/event', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    });
+
+  it('rebroadcasts a valid event as kind "agent" and rejects bad ones', async () => {
+    const a = make();
+    const seen: unknown[] = [];
+    a.bus.subscribe((e) => seen.push(e));
+    expect((await send(a, { run: 'r1', status: 'started', by: 'claude' })).status).toBe(200);
+    expect((await send(a, { run: 'r1', status: 'done', by: 'claude', text: '  Koydum.  ' })).status).toBe(200);
+    expect((await send(a, { run: 'bad id!', status: 'done', by: 'claude' })).status).toBe(400);
+    expect((await send(a, { run: 'r1', status: 'maybe', by: 'claude' })).status).toBe(400);
+    expect((await send(a, { run: 'r1', status: 'done', by: 'Not Valid' })).status).toBe(400);
+    expect((await send(a, { run: 'r1', status: 'done', by: 'claude', text: 5 })).status).toBe(400);
+    expect(seen).toEqual([
+      { kind: 'agent', id: '*', agent: { run: 'r1', status: 'started', by: 'claude' } },
+      { kind: 'agent', id: '*', agent: { run: 'r1', status: 'done', by: 'claude', text: 'Koydum.' } },
+    ]);
+  });
+
+  it('needs the token when ADASH_TOKEN is set', async () => {
+    const a = make({ token: 'tok' });
+    expect((await send(a, { run: 'r1', status: 'started', by: 'claude' })).status).toBe(401);
+    expect((await send(a, { run: 'r1', status: 'started', by: 'claude' }, { Authorization: 'Bearer tok' })).status).toBe(200);
+  });
+
+  it('passes the run id from the voice service through', async () => {
+    const f = fakeFetch(() => ok({ text: 'merhaba', delivered: true, run: 'abc_123' }));
+    const a = make({ voice: { url: VOICE_URL, fetch: f.fn } });
+    const r = await post(a, JSON.stringify({ text: 'merhaba' }), 'application/json');
+    expect(r.json).toEqual({ text: 'merhaba', delivered: true, run: 'abc_123' });
+    const f2 = fakeFetch(() => ok({ text: 'x', delivered: true, run: 'no good!' }));
+    const b = make({ voice: { url: VOICE_URL, fetch: f2.fn } });
+    expect((await post(b, JSON.stringify({ text: 'x' }), 'application/json')).json).toEqual({ text: 'x', delivered: true });
   });
 });

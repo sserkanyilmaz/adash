@@ -810,9 +810,33 @@ export interface VoiceInfoResponse {
 export interface VoiceResponse {
   /** Transcript; "" when nothing was understood. */
   text: string;
-  /** Whether the bot received the text. */
+  /** Whether the agent received the text. */
   delivered: boolean;
+  /** Run id the agent will report under (ChangeEvent kind "agent"); absent from older voice services. */
+  run?: string;
   error?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Agent progress (POST /api/agent/event): the agent that took a voice/typed
+// command (Claude Code, Codex as fallback) reports start and finish; the
+// server rebroadcasts it as a ChangeEvent of kind "agent".
+// ---------------------------------------------------------------------------
+
+export type AgentStatus = 'started' | 'done' | 'failed';
+export const AGENT_STATUSES: readonly AgentStatus[] = ['started', 'done', 'failed'];
+/** Max length of the agent's reply text. */
+export const AGENT_TEXT_MAX = 8000;
+/** Run ids: what the agent service mints (letters, digits, - and _). */
+export const AGENT_RUN_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+export interface AgentEvent {
+  run: string;
+  status: AgentStatus;
+  /** Which agent is working: "claude", "codex" (same pattern as ACTOR_PATTERN). */
+  by: string;
+  /** Final answer (done) or the reason (failed). */
+  text?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -845,7 +869,7 @@ export interface PreviewResponse {
 // SSE (GET /api/events)
 // ---------------------------------------------------------------------------
 
-export type ChangeKind = 'widget' | 'layout' | 'delete' | 'board';
+export type ChangeKind = 'widget' | 'layout' | 'delete' | 'board' | 'agent';
 
 /**
  * Payload of each `event: change` (JSON in the `data:` line).
@@ -853,6 +877,7 @@ export type ChangeKind = 'widget' | 'layout' | 'delete' | 'board';
  * - delete: widget `id` was deleted.
  * - layout: PUT /api/layout applied; `id` is "*" and `ids` lists moved widgets.
  * - board: board `id` was created, renamed or deleted (re-read GET /api/boards).
+ * - agent: progress of a voice/typed command; `id` is "*", details in `agent`.
  * `board` on widget/delete events is the board the widget is on now (was on, for delete).
  * Heartbeat: an SSE comment line ": ping" every SSE_HEARTBEAT_MS.
  */
@@ -863,10 +888,12 @@ export interface ChangeEvent {
   board?: BoardId;
   /**
    * Who made the change, when the request named itself with the
-   * `X-Adash-Actor` header (the bot gateway sends "bot"). Absent for the
-   * web UI and plain CLI calls. The voice pill uses it to show bot progress.
+   * `X-Adash-Actor` header (the agent's CLI sends "claude" or "codex"). Absent for the
+   * web UI and plain CLI calls. The voice pill uses it to show agent progress.
    */
   actor?: string;
+  /** kind "agent" only. */
+  agent?: AgentEvent;
 }
 
 /** Request header naming the writer; echoed as ChangeEvent.actor. */

@@ -10,6 +10,10 @@ import { isHttpUrl, toEmbed } from '../shared/embed';
 import {
   ACTOR_HEADER,
   ACTOR_PATTERN,
+  AGENT_RUN_PATTERN,
+  AGENT_STATUSES,
+  AGENT_TEXT_MAX,
+  type AgentStatus,
   BOARDS_MAX,
   BOARD_NAME_MAX,
   BODY_LIMIT_BYTES,
@@ -571,6 +575,22 @@ export function createApp(opts: AppOptions) {
     // The middleware already checked it is audio/*; forward it verbatim (codecs parameter included).
     const ct = (c.req.header('content-type') ?? '').trim();
     return c.json(await voice.forward(bytes, ct, c.req.raw.signal, board));
+  });
+
+  // --- agent progress ------------------------------------------------------------
+  // The agent service reports {run, status, by, text?}; the browser follows it over SSE.
+
+  app.post('/api/agent/event', async (c) => {
+    const body = await readJson(c);
+    if (!isObj(body)) bad('body must be an object');
+    const { run, status, by, text } = body as Record<string, unknown>;
+    if (typeof run !== 'string' || !AGENT_RUN_PATTERN.test(run)) bad('run is required (letters, digits, - and _, max 64)');
+    if (typeof status !== 'string' || !AGENT_STATUSES.includes(status as AgentStatus)) bad(`status must be one of ${AGENT_STATUSES.join(', ')}`);
+    if (typeof by !== 'string' || !ACTOR_PATTERN.test(by)) bad('by is required (lowercase name, e.g. claude)');
+    if (text !== undefined && typeof text !== 'string') bad('text must be a string');
+    const t = typeof text === 'string' ? text.trim().slice(0, AGENT_TEXT_MAX) : '';
+    bus.emit({ kind: 'agent', id: '*', agent: { run: run as string, status: status as AgentStatus, by: by as string, ...(t ? { text: t } : {}) } });
+    return c.json({ ok: true });
   });
 
   // --- preview ---------------------------------------------------------------

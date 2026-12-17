@@ -307,15 +307,23 @@ const endpoints: EndpointSpec[] = [
     method: 'POST',
     path: '/api/voice',
     description:
-      'Voice command. Body = raw audio bytes (max 10MB) with an audio/* Content-Type (audio/webm, audio/ogg, audio/mp4, audio/wav, audio/mpeg; parameters such as ;codecs=opus allowed). The server forwards it to the voice service, which transcribes it and hands the text to the bot. 503 when not configured, 502 when the voice service fails or times out (120s). ?board=<id> names the board the command was given on; it is passed to the voice service as X-Adash-Board / X-Adash-Board-Name (URL-encoded).',
+      'Voice command. Body = raw audio bytes (max 10MB) with an audio/* Content-Type (audio/webm, audio/ogg, audio/mp4, audio/wav, audio/mpeg; parameters such as ;codecs=opus allowed). The server forwards it to the voice service, which transcribes it and hands the text to the agent (Claude Code, Codex as fallback). 503 when not configured, 502 when the voice service fails or times out (120s). ?board=<id> names the board the command was given on; it is passed to the voice service as X-Adash-Board / X-Adash-Board-Name (URL-encoded).',
     body: 'raw audio bytes',
-    returns: '{text, delivered, error?}',
+    returns: '{text, delivered, run?, error?}',
+  },
+  {
+    method: 'POST',
+    path: '/api/agent/event',
+    description:
+      'Progress of the agent that took a voice/typed command. The server rebroadcasts it on /api/events as {kind:"agent", id:"*", agent:{run, status, by, text?}}; the web UI shows it in the voice panel. run = the id the voice service returned from POST /api/voice.',
+    body: '{run, status:"started"|"done"|"failed", by:"claude"|"codex"|..., text?}',
+    returns: '{ok:true}',
   },
   {
     method: 'GET',
     path: '/api/events',
     description:
-      'Server-Sent Events. Each mutation emits `event: change` with data {kind:"widget"|"layout"|"delete"|"board", id, ids?, board?} (board: a board was created/renamed/deleted). Heartbeat comment ": ping" every 25s.',
+      'Server-Sent Events. Each mutation emits `event: change` with data {kind:"widget"|"layout"|"delete"|"board"|"agent", id, ids?, board?, actor?, agent?} (board: a board was created/renamed/deleted; agent: see POST /api/agent/event). Heartbeat comment ": ping" every 25s.',
     returns: 'text/event-stream',
   },
 ];

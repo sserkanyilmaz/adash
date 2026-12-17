@@ -171,7 +171,7 @@ export function useDashboard(boardId: string, onError: (msg: string, status: num
       }
       // Other parts of the UI (the voice pill) watch who is writing.
       window.dispatchEvent(new CustomEvent(CHANGE_DOM_EVENT, { detail: data }));
-      if (data.kind === 'board') return; // the board list is the app's business
+      if (data.kind === 'board' || data.kind === 'agent') return; // board list: the app's; agent progress: the voice pill's
       if (data.kind === 'delete') {
         latest.current.set(data.id, ++seq.current);
         drop(data.id);

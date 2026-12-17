@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CHANGE_DOM_EVENT, VOICE_TEXT_MAX, type ChangeEvent, type VoiceInfoResponse, type VoiceResponse } from '../../../shared/types';
 import { ApiError, api, getToken } from '../api';
+import './voice-reply.css';
 
 /** Recorder formats in order of preference; the first one the browser supports wins. */
 const RECORD_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
@@ -8,10 +9,12 @@ const RECORD_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audi
 const MAX_RECORD_MS = 90_000;
 /** Shorter recordings are treated as a misclick and dropped silently. */
 const MIN_RECORD_MS = 400;
-/** With no board write from the bot for this long, the run counts as unanswered. */
-const BOT_TIMEOUT_MS = 5 * 60_000;
-/** The bot is "done" once its writes have been quiet for this long. */
+/** With no word from the agent for this long, the run counts as unanswered (Claude, then Codex, each up to 5 min). */
+const BOT_TIMEOUT_MS = 11 * 60_000;
+/** Older voice services send no run id: the agent counts as done once its writes have been quiet for this long. */
 const BOT_QUIET_MS = 8000;
+/** Shown until the agent names itself. */
+const DEFAULT_AGENT = 'claude';
 /** How long the finished / failed pill stays before it folds back to the mic. */
 const DONE_LINGER_MS = 12_000;
 const FAIL_LINGER_MS = 15_000;
@@ -43,6 +46,12 @@ interface Run {
   /** Last widget the bot touched (title resolved when shown). */
   lastId?: string;
   lastDeleted?: boolean;
+  /** Run id from the voice service; agent events with this id belong to this run. */
+  runId?: string;
+  /** Agent working on it ("claude", "codex"). */
+  by?: string;
+  /** The agent's final answer. */
+  reply?: string;
 }
 
 interface Recording {
@@ -60,6 +69,12 @@ interface Recording {
 }
 
 const EMPTY_RUN: Run = { text: '', changes: 0 };
+
+/** "claude" -> "Claude", "codex" -> "Codex". */
+export function agentName(by: string | undefined): string {
+  const b = by || DEFAULT_AGENT;
+  return b.charAt(0).toUpperCase() + b.slice(1);
+}
 
 function pickRecordType(): string | undefined {
   if (typeof MediaRecorder.isTypeSupported !== 'function') return undefined;
@@ -135,6 +150,8 @@ export function useVoiceCommand(
   const timer = useRef(0);
   /** Bumped on each new recording; late answers of an older run are ignored. */
   const runId = useRef(0);
+  /** Agent run id of the run on screen (from the voice service). */
+  const agentRun = useRef<string | undefined>(undefined);
   const cb = useRef({ onToast, onError });
   cb.current = { onToast, onError };
 
@@ -155,7 +172,9 @@ export function useVoiceCommand(
     (p: 'done' | 'failed', patch: Partial<Run> = {}) => {
       setRun((r) => ({ ...r, ...patch }));
       setPhase(p);
-      after(p === 'done' ? DONE_LINGER_MS : FAIL_LINGER_MS, () => setPhase('idle'));
+      // An answer stays until it is closed; a bare "done" folds away.
+      if (p === 'done' && patch.reply) window.clearTimeout(timer.current);
+      else after(p === 'done' ? DONE_LINGER_MS : FAIL_LINGER_MS, () => setPhase('idle'));
     },
     [after, setPhase],
   );
@@ -195,12 +214,21 @@ export function useVoiceCommand(
   useEffect(() => {
     const onChange = (ev: Event) => {
       const e = (ev as CustomEvent<ChangeEvent>).detail;
-      if (!e?.actor) return;
       if (phaseRef.current !== 'working' && phaseRef.current !== 'writing') return;
+      if (e?.kind === 'agent') {
+        const a = e.agent;
+        if (!a || !agentRun.current || a.run !== agentRun.current) return;
+        if (a.status === 'started') setRun((r) => ({ ...r, by: a.by }));
+        else if (a.status === 'done') finish('done', { by: a.by, reply: a.text });
+        else finish('failed', { by: a.by, failAt: 'bot', failText: a.text || `${agentName(a.by)} başaramadı` });
+        return;
+      }
+      if (!e?.actor) return;
       const id = e.id !== '*' ? e.id : e.ids?.[0];
-      setRun((r) => ({ ...r, changes: r.changes + 1, lastId: id ?? r.lastId, lastDeleted: e.kind === 'delete' }));
+      setRun((r) => ({ ...r, by: r.by ?? e.actor, changes: r.changes + 1, lastId: id ?? r.lastId, lastDeleted: e.kind === 'delete' }));
       if (phaseRef.current === 'working') setPhase('writing');
-      after(BOT_QUIET_MS, () => finish('done'));
+      // With a run id the agent says when it is done; without one, quiet means done.
+      if (!agentRun.current) after(BOT_QUIET_MS, () => finish('done'));
     };
     window.addEventListener(CHANGE_DOM_EVENT, onChange);
     return () => window.removeEventListener(CHANGE_DOM_EVENT, onChange);
@@ -209,6 +237,7 @@ export function useVoiceCommand(
   const submit = useCallback(
     async (job: () => Promise<VoiceResponse>, typed: string | null) => {
       const id = runId.current;
+      agentRun.current = undefined;
       setRun(typed === null ? EMPTY_RUN : { text: typed, typed: true, changes: 0 });
       setPhase('sending');
       try {
@@ -216,10 +245,11 @@ export function useVoiceCommand(
         if (!mounted.current || id !== runId.current) return;
         const text = res.text.trim();
         if (!text) return finish('failed', { failAt: 'transcribe', failText: 'Ses anlaşılmadı, tekrar dene' });
-        if (!res.delivered) return finish('failed', { text, failAt: 'deliver', failText: "bota ulaşmadı" });
-        setRun({ text, typed: typed !== null, changes: 0 });
+        if (!res.delivered) return finish('failed', { text, failAt: 'deliver', failText: res.error || 'Ajana ulaşmadı' });
+        agentRun.current = res.run;
+        setRun({ text, typed: typed !== null, changes: 0, runId: res.run });
         setPhase('working');
-        after(BOT_TIMEOUT_MS, () => finish('failed', { failAt: 'bot', failText: "bottan yanıt gelmedi" }));
+        after(BOT_TIMEOUT_MS, () => finish('failed', { failAt: 'bot', failText: 'Ajandan yanıt gelmedi' }));
       } catch (e) {
         if (!mounted.current || id !== runId.current) return;
         // 401 opens the token sheet through the app's error path.
@@ -403,6 +433,7 @@ function buildSteps(phase: VoicePhase, run: Run, elapsed: number, lastTitle: str
   const s3 = state(3);
   const s4 = state(4);
   const s2 = state(2);
+  const who = agentName(run.by);
   const steps: Step[] = [
     run.typed
       ? { state: state(0), label: failed(0) ?? 'Mesaj yazıldı', detail: run.text ? `“${run.text}”` : undefined }
@@ -412,15 +443,24 @@ function buildSteps(phase: VoicePhase, run: Run, elapsed: number, lastTitle: str
       label: failed(1) ?? (s1 === 'active' ? 'Yazıya çevriliyor' : s1 === 'pending' ? 'Yazıya çevrilecek' : 'Yazıya çevrildi'),
       detail: run.text ? `“${run.text}”` : undefined,
     },
-    { state: s2, label: failed(2) ?? (s2 === 'pending' ? "bota iletilecek" : s2 === 'active' ? "bota iletiliyor" : "bota iletildi") },
+    { state: s2, label: failed(2) ?? (s2 === 'pending' ? 'Ajana iletilecek' : s2 === 'active' ? 'Ajana iletiliyor' : 'Ajana iletildi') },
     {
       state: s3,
-      label: failed(3) ?? (s3 === 'done' ? 'Bot çalıştı' : s3 === 'pending' ? 'Bot çalışacak' : 'Bot çalışıyor'),
+      label: failed(3) ?? (s3 === 'done' ? `${who} çalıştı` : s3 === 'pending' ? `${who} çalışacak` : `${who} çalışıyor`),
       detail: s3 === 'active' ? clock(elapsed) : undefined,
     },
     {
       state: s4,
-      label: s4 === 'active' ? 'Panoya koyuyor' : s4 === 'done' ? (run.lastDeleted ? 'Panodan kaldırıldı' : 'Panoya kondu') : 'Panoya konacak',
+      label:
+        s4 === 'active'
+          ? 'Panoya koyuyor'
+          : s4 === 'done'
+            ? run.changes === 0
+              ? 'Panoda değişiklik yok'
+              : run.lastDeleted
+                ? 'Panodan kaldırıldı'
+                : 'Panoya kondu'
+            : 'Panoya konacak',
       detail:
         s4 === 'pending' ? undefined : [lastTitle, run.changes > 1 ? `${run.changes} değişiklik` : ''].filter(Boolean).join(' · ') || undefined,
     },
@@ -436,9 +476,9 @@ function pillLabel(phase: VoicePhase, run: Run, elapsed: number): string {
     case 'sending':
       return run.typed ? 'Gönderiliyor' : `Yazıya çevriliyor ${clock(elapsed)}`;
     case 'working':
-      return `Bot çalışıyor ${clock(elapsed)}`;
+      return `${agentName(run.by)} çalışıyor ${clock(elapsed)}`;
     case 'writing':
-      return 'Bot panoya koyuyor';
+      return `${agentName(run.by)} panoya koyuyor`;
     case 'done':
       return 'Yapıldı';
     case 'failed':
@@ -449,11 +489,11 @@ function pillLabel(phase: VoicePhase, run: Run, elapsed: number): string {
 }
 
 const TITLES: Record<VoicePhase, string> = {
-  idle: "Sesli komut (bota gider)",
+  idle: 'Sesli komut (Claude Code yapar)',
   recording: 'Kaydı bitir ve gönder (Esc: iptal)',
   sending: 'Yazıya çevriliyor',
-  working: 'Bot çalışıyor; yeni komut için tıkla',
-  writing: 'Bot panoya koyuyor; yeni komut için tıkla',
+  working: 'Ajan çalışıyor; yeni komut için tıkla',
+  writing: 'Ajan panoya koyuyor; yeni komut için tıkla',
   done: 'Yapıldı; yeni komut için tıkla',
   failed: 'Olmadı; tekrar denemek için tıkla',
 };
@@ -538,8 +578,8 @@ export function VoiceButton({
             className="voice-input"
             value={draft}
             maxLength={VOICE_TEXT_MAX}
-            placeholder="bota yaz: panoya ne koysun?"
-            aria-label="bota mesaj"
+            placeholder="Claude'a yaz: panoya ne koysun?"
+            aria-label="Ajana mesaj"
             enterKeyHint="send"
             autoComplete="off"
             onChange={(e) => setDraft(e.target.value)}
@@ -564,8 +604,8 @@ export function VoiceButton({
         <button
           type="button"
           className="btn-material round voice-text"
-          aria-label="bota yazılı mesaj"
-          title="bota yaz"
+          aria-label="Ajana yazılı mesaj"
+          title="Claude'a yaz"
           disabled={busy}
           onClick={() => setComposing(true)}
         >
@@ -612,9 +652,15 @@ export function VoiceButton({
               </li>
             ))}
           </ol>
+          {phase === 'done' && run.reply && (
+            <div className="voice-reply">
+              <span className="voice-reply-by">{agentName(run.by)}</span>
+              <p className="voice-reply-text">{run.reply}</p>
+            </div>
+          )}
           <div className="voice-foot">
             {phase === 'recording' && <span>Bitirmek için düğmeye bas · Esc iptal</span>}
-            {(phase === 'working' || phase === 'writing') && <span>Sayfayı kapatsan da Bot devam eder</span>}
+            {(phase === 'working' || phase === 'writing') && <span>Sayfayı kapatsan da {agentName(run.by)} devam eder</span>}
             {(phase === 'done' || phase === 'failed') && (
               <button type="button" className="btn-text" onClick={dismiss}>
                 Kapat

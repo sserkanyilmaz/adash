@@ -1,9 +1,0 @@
-[Unit]
-Description=adash-voice: webhook adresi eşitleme (dakikada bir)
-
-[Timer]
-OnBootSec=1min
-OnUnitActiveSec=1min
-
-[Install]
-WantedBy=timers.target

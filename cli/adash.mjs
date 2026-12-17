@@ -6,6 +6,7 @@
 
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { basename, extname } from 'node:path';
+import { request as httpRequest } from 'node:http';
 
 const TR_MONTHS = [
   'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
@@ -126,6 +127,8 @@ Ortam değişkenleri:
   ADASH_URL     Sunucu adresi (varsayılan ${DEFAULT_URL})
   ADASH_BOARD   --board verilmeyen yeni widget'ların panosu (varsayılan: ilk pano)
   ADASH_TOKEN   Ayarlıysa her isteğe "Authorization: Bearer <token>" eklenir
+  ADASH_SOCKET  Ayarlıysa istekler bu unix soketine gider (sandbox'taki ajanlar için yerel proxy)
+  ADASH_ACTOR   Ajan adı (claude, codex): X-Adash-Actor olarak gider, sayfa yazmaları ajan ilerlemesi diye gösterir
 
 Negatif sayılar hem argüman hem bayrak değeri olarak geçer: -150, --y -200, --x=-40.
 
@@ -476,6 +479,8 @@ async function request(method, path, body, { contentType } = {}) {
   const url = baseUrl() + path;
   const headers = { accept: 'application/json' };
   if (process.env.ADASH_TOKEN) headers.authorization = `Bearer ${process.env.ADASH_TOKEN}`;
+  // An agent names itself (claude, codex): the web UI shows its writes as agent progress.
+  if (/^[a-z0-9][a-z0-9_-]{0,31}$/.test(process.env.ADASH_ACTOR ?? '')) headers['x-adash-actor'] = process.env.ADASH_ACTOR;
   let payload;
   if (Buffer.isBuffer(body)) {
     headers['content-type'] = contentType ?? 'application/octet-stream';
@@ -486,7 +491,9 @@ async function request(method, path, body, { contentType } = {}) {
   }
   let res;
   try {
-    res = await fetch(url, { method, headers, body: payload });
+    res = process.env.ADASH_SOCKET
+      ? await socketFetch(process.env.ADASH_SOCKET, path, { method, headers, body: payload })
+      : await fetch(url, { method, headers, body: payload });
   } catch (e) {
     const cause = e?.cause?.code ? ` (${e.cause.code})` : '';
     throw new CliError(`server unreachable at ${baseUrl()}${cause} — sunucu çalışıyor mu? ADASH_URL ile adresi ayarla.`);
@@ -499,6 +506,26 @@ async function request(method, path, body, { contentType } = {}) {
     throw new CliError(`HTTP ${res.status} ${method} ${path}: ${msg}`, { status: res.status });
   }
   return json === undefined ? text : json;
+}
+
+/** HTTP over a unix socket (ADASH_SOCKET): for sandboxed agents whose only way out is a local proxy. */
+function socketFetch(socketPath, path, { method, headers, body }) {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest({ socketPath, path, method, headers: { ...headers, host: 'adash' } }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const h = new Headers();
+        for (const [k, v] of Object.entries(res.headers)) if (typeof v === 'string') h.set(k, v);
+        const nullBody = res.statusCode === 204 || res.statusCode === 304;
+        resolve(new Response(nullBody ? null : Buffer.concat(chunks), { status: res.statusCode, statusText: res.statusMessage, headers: h }));
+      });
+      res.on('error', reject);
+    });
+    req.on('error', reject);
+    if (body !== undefined) req.write(body);
+    req.end();
+  });
 }
 
 const wpath = (id) => `/api/widgets/${encodeURIComponent(id)}`;

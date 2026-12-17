@@ -1,0 +1,44 @@
+# adash-agent: runs dashboard voice/typed commands with Claude Code (Codex as fallback).
+# Runs as its own system user (useradd --system adash-agent) inside a sandbox. The agents get
+# their own HOME under the state dir (their own claude/codex logins); every /home, /root and
+# the docker socket are hidden, the filesystem is read-only except the state dir, and an
+# iptables owner match (firewall.sh) blocks every LAN/tailnet address except the adash server.
+# systemd's IPAddressDeny is not used: it silently does nothing inside LXC.
+# Adjust the claude/codex install path and ADASH_HOST to your machine.
+[Unit]
+Description=adash-agent (Claude Code / Codex for adash voice commands)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=adash-agent
+Group=adash-agent
+EnvironmentFile=/etc/adash-agent.env
+Environment=AGENT_WORKDIR=/var/lib/adash-agent
+Environment=ADASH_CLI=/opt/adash-agent/cli/adash.mjs
+Environment=CLAUDE_BIN=/home/ubuntu/.npm-global/bin/claude
+Environment=CODEX_BIN=/home/ubuntu/.npm-global/bin/codex
+Environment=HOME=/var/lib/adash-agent/home
+Environment=ADASH_HOST=192.0.2.122
+Environment=ADASH_PORT=4321
+ExecStartPre=+/bin/sh /opt/adash-agent/deploy/firewall.sh up
+ExecStopPost=+/bin/sh /opt/adash-agent/deploy/firewall.sh down
+ExecStart=/usr/bin/node /opt/adash-agent/agent/adash-agent.mjs
+Restart=always
+RestartSec=5
+StateDirectory=adash-agent
+StateDirectoryMode=0700
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindReadOnlyPaths=/home/ubuntu/.npm-global
+InaccessiblePaths=-/run/docker.sock -/var/run/docker.sock -/run/containerd -/etc/adash-agent.env
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

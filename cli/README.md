@@ -7,6 +7,7 @@
 - Run it as `adash <command>`, or as `node /path/to/adash/cli/adash.mjs <command>` if it is not linked. It needs only Node 22+ and has zero dependencies.
 - `ADASH_URL` sets the server address (default `http://localhost:4321`).
 - `ADASH_TOKEN` is needed only if the server has a token. Each request then sends `Authorization: Bearer <token>`.
+- `ADASH_ACTOR` (optional, e.g. `claude`) names the writer: it is sent as `X-Adash-Actor` and the page shows those writes as agent progress.
 - Add `--json` to any command to get one line of machine-readable JSON on stdout.
 - Exit code 0 means success. 1 means a server, network or file error, such as `server unreachable at <url>`. 2 means a usage error (nothing was sent). Error messages go to stderr; with `--json` they are `{"error": "...", "status": 404}`.
 - `adash --help` lists every command; `adash <command> --help` shows one command with examples.
@@ -24,7 +25,7 @@ adash move karlar --board aile        # move a widget to another board
 adash board new "Okul" --id okul      # also: board rename <id> <name>, board rm <id> [--force]
 ```
 
-- **Pick the board before you create.** Use the board the user names. A voice/typed command from the page says which board the user is looking at (webhook field `pano: {id, ad}` and the `ne_yap` text); use that one when the message names no other. With no `--board` (and no `ADASH_BOARD`) a new widget goes to the first board.
+- **Pick the board before you create.** Use the board the user names. A voice/typed command from the page says which board the user is looking at (the agent service sets `ADASH_BOARD` and says it in the prompt); use that one when the message names no other. With no `--board` (and no `ADASH_BOARD`) a new widget goes to the first board.
 - Widget ids are unique across all boards, so `add`, `set`, `edit`, `rm`, `get` and `move` never need `--board`.
 - Free-spot coordinates from `adash ls` are valid only on the board whose section they are printed under.
 - Do not create a board unless the user asks for one. `board rm` refuses a board that still has widgets unless `--force` (which deletes them); the last board cannot be deleted.

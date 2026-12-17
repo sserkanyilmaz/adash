@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""adash-voice: adash.example mikrofonu için konuşma → yazı → bot geçidi (host servisi).
+"""adash-voice: speech -> text -> agent gateway for the adash microphone and message box.
 
-Akış: adash sunucusu (docker) sesi buraya POST eder → faster-whisper (GPU, yoksa CPU) yazıya çevirir →
-metin bot kutusundaki botun webhook'una gider (LXD proxy device üzerinden) → bot `adash` ile panoya koyar.
+Flow: the adash server POSTs audio here -> faster-whisper (GPU, CPU fallback) transcribes it ->
+the text goes to adash-agent (agent/adash-agent.mjs), which runs Claude Code (Codex as fallback)
+and reports progress back to adash.
 
-- POST /voice   gövde = ham ses (webm/ogg/mp4/wav) ya da JSON {text} (yazılı mesaj), başlık X-Voice-Key. Cevap {text, delivered, error?}.
-- GET  /health  {ok, model, hook}
-Webhook adresi gizlidir (whsec içerir); ortam değişkeninde ya da VOICE_HOOK_FILE dosyasında durur, loglanmaz.
+- POST /voice   body = raw audio (webm/ogg/mp4/wav) or JSON {text} (typed message), header X-Voice-Key.
+                Answer {text, delivered, run?, error?}.
+- GET  /health  {ok, model, device, agent}
 """
 
 from __future__ import annotations
@@ -26,12 +27,11 @@ from faster_whisper import WhisperModel
 LISTEN = (os.environ.get("VOICE_HOST", "172.17.0.1"), int(os.environ.get("VOICE_PORT", "4323")))
 KEY = os.environ.get("VOICE_KEY", "")
 MODEL_NAME = os.environ.get("VOICE_MODEL", "large-v3-turbo")
-HOOK = os.environ.get("VOICE_HOOK", "")
-HOOK_FILE = os.environ.get("VOICE_HOOK_FILE", "")
-# Kutudaki adres 127.0.0.1:8800; host'tan LXD proxy device ile bu adrese çevrilir.
-HOOK_REWRITE = os.environ.get("VOICE_HOOK_REWRITE", "127.0.0.1:8800=127.0.0.1:18800")
+# adash-agent: POST {text, typed, lang, board} with X-Agent-Key -> {run}.
+AGENT_URL = os.environ.get("VOICE_AGENT_URL", "")
+AGENT_KEY = os.environ.get("VOICE_AGENT_KEY", "")
 MAX_BODY = 10 * 1024 * 1024
-# Karışık Türkçe/İngilizce cümle örneği: model İngilizce terimleri Türkçe cümle içinde olduğu gibi yazar.
+# Example of mixed Turkish/English: primes the model to keep English terms inside Turkish sentences.
 PROMPT = os.environ.get(
     "VOICE_PROMPT",
     "Panoya bir timer koy. Dashboard'a website widget ekle, Hacker News olsun. Todo listesine yeni madde yaz, sticky note bırak, countdown sayacı kur.",
@@ -55,20 +55,6 @@ model, RUNS_ON = load_model()
 lock = threading.Lock()
 
 
-def hook_url() -> str:
-    url = HOOK
-    if not url and HOOK_FILE:
-        try:
-            with open(HOOK_FILE, encoding="utf-8") as f:
-                url = f.read().strip()
-        except OSError:
-            url = ""
-    if url and "=" in HOOK_REWRITE:
-        src, dst = HOOK_REWRITE.split("=", 1)
-        url = url.replace(src, dst, 1)
-    return url
-
-
 def transcribe(audio: bytes) -> tuple[str, str]:
     with lock:
         segments, info = model.transcribe(io.BytesIO(audio), beam_size=5, vad_filter=True, initial_prompt=PROMPT)
@@ -85,35 +71,21 @@ def board_of(headers) -> dict | None:
     return {"id": bid, "ad": name or bid}
 
 
-def deliver(text: str, lang: str, typed: bool = False, board: dict | None = None) -> None:
-    url = hook_url()
-    if not url:
-        raise RuntimeError("webhook tanımlı değil")
-    pano = (
-        f" kullanıcı şu an \"{board['ad']}\" panosuna bakıyor (id: {board['id']}). Mesajda başka bir pano adı geçmiyorsa bu panoda çalış:"
-        f" yeni widget'ları `--board {board['id']}` ile ekle, mevcutları `adash ls --board {board['id']}` ile bul. Tüm panolar: `adash boards`."
-        if board
-        else ""
-    )
+def deliver(text: str, lang: str, typed: bool = False, board: dict | None = None) -> str:
+    """Hands the text to adash-agent; returns its run id."""
+    if not AGENT_URL:
+        raise RuntimeError("VOICE_AGENT_URL is not set")
     body = json.dumps(
-        {
-            **({"pano": board} if board else {}),
-            "olay": "yazili_komut" if typed else "sesli_komut",
-            "kaynak": "adash.example mesaj kutusu" if typed else "adash.example mikrofonu",
-            "dil": lang,
-            "metin": text,
-            "ne_yap": (
-                "Bu, kullanıcının adash.example'daki mesaj kutusuna kendi yazdığı istektir. İsteği `adash` komutuyla panoda yap." + pano
-                if typed
-                else "Bu, kullanıcının adash.example'da mikrofona söylediği istektir (konuşmadan yazıya çevrildi; yazım hatası olabilir). İsteği `adash` komutuyla panoda yap." + pano
-            ),
-        },
+        {"text": text, "typed": typed, "lang": lang, **({"board": {"id": board["id"], "name": board["ad"]}} if board else {})},
         ensure_ascii=False,
     ).encode()
-    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+    req = urllib.request.Request(
+        AGENT_URL, data=body, headers={"Content-Type": "application/json", "X-Agent-Key": AGENT_KEY}, method="POST"
+    )
     with urllib.request.urlopen(req, timeout=15) as r:
         if r.status >= 300:
-            raise RuntimeError(f"webhook HTTP {r.status}")
+            raise RuntimeError(f"agent HTTP {r.status}")
+        return str(json.loads(r.read() or b"{}").get("run") or "")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -130,7 +102,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         if self.path == "/health":
-            return self.reply(200, {"ok": True, "model": MODEL_NAME, "device": RUNS_ON, "hook": bool(hook_url())})
+            return self.reply(200, {"ok": True, "model": MODEL_NAME, "device": RUNS_ON, "agent": bool(AGENT_URL)})
         self.reply(404, {"error": "not found"})
 
     def do_POST(self) -> None:
@@ -151,12 +123,12 @@ class Handler(BaseHTTPRequestHandler):
             if not text:
                 return self.reply(200, {"text": "", "delivered": False})
             try:
-                deliver(text, "", typed=True, board=board_of(self.headers))
+                run = deliver(text, "", typed=True, board=board_of(self.headers))
             except Exception as exc:
                 print(f"deliver failed: {type(exc).__name__} chars={len(text)} typed", flush=True)
-                return self.reply(200, {"text": text, "delivered": False, "error": "bota ulaşılamadı"})
-            print(f"ok typed chars={len(text)}", flush=True)
-            return self.reply(200, {"text": text, "delivered": True})
+                return self.reply(200, {"text": text, "delivered": False, "error": "Ajana ulaşılamadı"})
+            print(f"ok typed chars={len(text)} run={run}", flush=True)
+            return self.reply(200, {"text": text, "delivered": True, **({"run": run} if run else {})})
         t0 = time.monotonic()
         try:
             text, lang = transcribe(audio)
@@ -168,15 +140,14 @@ class Handler(BaseHTTPRequestHandler):
             print(f"empty transcript bytes={length} stt={took:.1f}s", flush=True)
             return self.reply(200, {"text": "", "delivered": False})
         try:
-            deliver(text, lang, board=board_of(self.headers))
+            run = deliver(text, lang, board=board_of(self.headers))
         except Exception as exc:
-            # Never print the hook URL (it carries the secret).
             print(f"deliver failed: {type(exc).__name__} chars={len(text)} stt={took:.1f}s", flush=True)
-            return self.reply(200, {"text": text, "delivered": False, "error": "bota ulaşılamadı"})
-        print(f"ok lang={lang} chars={len(text)} bytes={length} stt={took:.1f}s", flush=True)
-        self.reply(200, {"text": text, "delivered": True})
+            return self.reply(200, {"text": text, "delivered": False, "error": "Ajana ulaşılamadı"})
+        print(f"ok lang={lang} chars={len(text)} bytes={length} stt={took:.1f}s run={run}", flush=True)
+        self.reply(200, {"text": text, "delivered": True, **({"run": run} if run else {})})
 
 
 if __name__ == "__main__":
-    print(f"adash-voice on {LISTEN[0]}:{LISTEN[1]} model={MODEL_NAME} hook={'set' if hook_url() else 'missing'}", flush=True)
+    print(f"adash-voice on {LISTEN[0]}:{LISTEN[1]} model={MODEL_NAME} agent={'set' if AGENT_URL else 'missing'}", flush=True)
     ThreadingHTTPServer(LISTEN, Handler).serve_forever()

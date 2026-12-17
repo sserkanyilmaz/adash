@@ -1,4 +1,4 @@
-import { VOICE_TIMEOUT_MS, type VoiceInfoResponse, type VoiceResponse } from '../shared/types';
+import { AGENT_RUN_PATTERN, VOICE_TIMEOUT_MS, type VoiceInfoResponse, type VoiceResponse } from '../shared/types';
 import { HttpError } from './validate';
 
 export interface VoiceOptions {
@@ -76,6 +76,7 @@ export function createVoice(opts: VoiceOptions = {}) {
       const b = body as Record<string, unknown>;
       if (typeof b.text !== 'string' || typeof b.delivered !== 'boolean') return fail('invalid response');
       const out: VoiceResponse = { text: b.text, delivered: b.delivered };
+      if (typeof b.run === 'string' && AGENT_RUN_PATTERN.test(b.run)) out.run = b.run;
       if (typeof b.error === 'string' && b.error) out.error = b.error.slice(0, UPSTREAM_ERROR_MAX);
       return out;
     },
