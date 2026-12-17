@@ -3,7 +3,7 @@
 // falling back to Codex when Claude fails. No dependencies; Node 22+.
 //
 //   POST /run     {text, typed?, lang?, board?: {id, name}}  header X-Agent-Key  -> 202 {run}
-//   GET  /health  {ok, busy, queued, claude, codex}
+//   GET  /health  {ok, busy, queued, order}
 //
 // Each run reports progress to adash (POST /api/agent/event: started -> done|failed); the
 // agent itself changes the board with the `adash` CLI, which names it via ADASH_ACTOR.
@@ -21,7 +21,7 @@
 
 import { spawn } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { tmpdir } from 'node:os';
@@ -44,6 +44,12 @@ const AGENT_HOME = join(STATE, 'home');
 const SOCK_DIR = join(STATE, 'sock');
 const SOCKET = join(SOCK_DIR, 'adash.sock');
 const STATE_FILE = join(STATE, 'agent-state.json');
+/**
+ * Optional: run claude/codex as this other user (via setpriv, all capabilities dropped), so they
+ * cannot read this service's /proc/<pid>/environ (ADASH_TOKEN, AGENT_KEY). Needs CAP_SETUID,
+ * CAP_SETGID, CAP_SETPCAP and CAP_KILL (see the systemd unit). Its group must be this service's group.
+ */
+const RUN_AS = env.AGENT_RUN_AS || '';
 const CLAUDE_BIN = env.CLAUDE_BIN || 'claude';
 const CLAUDE_MODEL = env.CLAUDE_MODEL || '';
 const CODEX_BIN = env.CODEX_BIN || 'codex';
@@ -59,7 +65,12 @@ if (!KEY) {
   console.error('AGENT_KEY is required (shared with the voice service)');
   process.exit(1);
 }
-for (const d of [WORKDIR, AGENT_HOME, SOCK_DIR]) mkdirSync(d, { recursive: true, mode: 0o700 });
+// Shared with the agents' user through the group: work dir and HOME writable, socket dir reachable.
+for (const d of [WORKDIR, AGENT_HOME, SOCK_DIR]) {
+  mkdirSync(d, { recursive: true });
+  chmodSync(d, RUN_AS ? (d === SOCK_DIR ? 0o750 : 0o770) : 0o700);
+}
+if (RUN_AS) chmodSync(STATE, 0o750);
 
 // `adash` on PATH for the agent: the repo's CLI under Node's permission model (reads: CLI + work dir only).
 const BIN_DIR = mkdtempSync(join(tmpdir(), 'adash-agent-bin-'));
@@ -108,7 +119,7 @@ async function report(run, status, by, text) {
     });
     if (!res.ok) log(`report ${run} ${status}: HTTP ${res.status}`);
   } catch (e) {
-    log(`report ${run} ${status}: ${e?.name ?? e}`);
+    log(`report ${run} ${status}: ${e?.name ?? e} ${e?.cause?.code ?? ""}`);
   }
 }
 
@@ -120,7 +131,13 @@ function exec(cmd, args, extraEnv) {
     let timedOut = false;
     let child;
     try {
-      child = spawn(cmd, args, { cwd: WORKDIR, env: { ...BASE_ENV, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+      const [c, a] = RUN_AS
+        ? [
+            'setpriv',
+            [`--reuid=${RUN_AS}`, `--regid=${process.getgid()}`, '--clear-groups', '--inh-caps=-all', '--ambient-caps=-all', '--bounding-set=-all', '--no-new-privs', '--', cmd, ...args],
+          ]
+        : [cmd, args];
+      child = spawn(c, a, { cwd: WORKDIR, env: { ...BASE_ENV, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     } catch (e) {
       return done({ code: -1, stdout, stderr: String(e), timedOut });
     }
@@ -159,7 +176,7 @@ function promptOf(job) {
   return `${how}. ${where}\n\nMesaj: ${job.text}`;
 }
 
-/** Claude Code, headless. Only `adash ...` shell commands and web reading are allowed. */
+/** Claude Code, headless. Only `adash ...` shell commands are allowed (no web, file or MCP tools). */
 async function runClaude(job) {
   const st = readState();
   const fresh = !st.sid || Date.now() - (st.at || 0) > SESSION_IDLE_MS;
@@ -318,7 +335,11 @@ const proxy = createServer((req, res) => {
   req.pipe(up);
 });
 rmSync(SOCKET, { force: true });
-proxy.listen(SOCKET, () => log(`adash proxy on ${SOCKET}`));
+proxy.listen(SOCKET, () => {
+  // The agents' user reaches the socket through the group.
+  if (RUN_AS) chmodSync(SOCKET, 0o660);
+  log(`adash proxy on ${SOCKET}${RUN_AS ? ` · agents run as ${RUN_AS}` : ''}`);
+});
 
 const server = createServer((req, res) => {
   if (req.method === 'GET' && req.url === '/health') {

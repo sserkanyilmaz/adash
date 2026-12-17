@@ -1,13 +1,15 @@
 #!/bin/sh
 # One-time logins for the agent's own Claude Code and Codex accounts (its HOME, not yours).
 # Run on the agent machine:  sudo sh /opt/adash-agent/deploy/login.sh claude|codex|status
-# Runs the CLI as the adash-agent user in the same sandbox as the service.
+# Runs the CLI as the agents' user (adash-run) in the same sandbox as the service.
 set -eu
 STATE=/var/lib/adash-agent
-NPM=/home/ubuntu/.npm-global
+# Path of your claude/codex npm install (the prefix holding bin/claude and bin/codex).
+# Override with: sudo NPM=/path/to/prefix sh login.sh ...
+NPM="${NPM:-/home/ubuntu/.npm-global}"
 run() {
   systemd-run --quiet --pty --wait --collect \
-    -p User=adash-agent -p Group=adash-agent \
+    -p User=adash-run -p Group=adash-agent \
     -p ProtectHome=tmpfs -p BindReadOnlyPaths=$NPM \
     -p Environment=HOME=$STATE/home -p Environment=PATH=$NPM/bin:/usr/local/bin:/usr/bin:/bin \
     -p WorkingDirectory=$STATE/work "$@"
