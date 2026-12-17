@@ -14,15 +14,15 @@
 
 ## 0. Boards
 
-There are several boards (the tabs at the top of the page: "Ana Pano", "Okul", "Aile", ...). Each one is its own infinite canvas with its own coordinates and z order. Every widget lives on exactly one board (`widget.board`).
+There are several boards (the tabs at the top of the page: "Main", "School", "Family", ...). Each one is its own infinite canvas with its own coordinates and z order. Every widget lives on exactly one board (`widget.board`).
 
 ```sh
-adash boards                          # ID  AD  WIDGET
+adash boards                          # ID  NAME  WIDGETS
 adash ls                              # every board in its own section, each with its free spots
-adash ls --board okul                 # one board
-adash sticky "Sınav 12 Aralık" --board okul      # every create command takes --board
-adash move karlar --board aile        # move a widget to another board
-adash board new "Okul" --id okul      # also: board rename <id> <name>, board rm <id> [--force]
+adash ls --board school               # one board
+adash sticky "Exam Dec 12" --board school        # every create command takes --board
+adash move profits --board family     # move a widget to another board
+adash board new "School" --id school  # also: board rename <id> <name>, board rm <id> [--force]
 ```
 
 - **Pick the board before you create.** Use the board the user names. A voice/typed command from the page says which board the user is looking at (the agent service sets `ADASH_BOARD` and says it in the prompt); use that one when the message names no other. With no `--board` (and no `ADASH_BOARD`) a new widget goes to the first board.
@@ -40,7 +40,7 @@ adash board new "Okul" --id okul      # also: board rename <id> <name>, board rm
 
 | type   | what it is | default w×h | write with |
 |--------|------------|-------------|------------|
-| log    | dated rows with signed amounts, total, sparkline | 420×440 | `adash add <id> <label> [amount] [--date "12 Kasım"] [--note ..]` |
+| log    | dated rows with signed amounts, total, sparkline | 420×440 | `adash add <id> <label> [amount] [--date "Nov 12"] [--note ..]` |
 | stat   | one big number (+ label, delta, unit) | 300×200 | `adash set <id> <value> [--label ..] [--delta n] [--unit ..]` |
 | chart  | line/bar series of x→y points | 640×320 | `adash add <id> <x-label> <y>` |
 | table  | rows of cells under `config.columns` | 640×420 | `adash add <id> --cell col=val --cell col2=val2` |
@@ -59,7 +59,7 @@ Colors for sticky and frame: `yellow` (sticky default), `pink`, `green`, `blue`,
 ## 2. Discover first, then write
 
 ```sh
-adash ls                 # TİP ID BAŞLIK X,Y W×H Z İÇERİK, then the canvas extent and free spots
+adash ls                 # TYPE ID TITLE X,Y W×H Z CONTENT, then the canvas extent and free spots
 adash ls --json          # every widget with x, y, w, h, z, config, data
 adash get <id> --json    # one widget with all its rows (item ids are in data.items[].id)
 adash schema --json      # types, fields, sizes, canvas + upload limits, every HTTP endpoint
@@ -72,12 +72,12 @@ Before you create a widget, run `adash ls` and **reuse an existing widget** if o
 The last two lines of `adash ls` give the bounding box of all widgets and two ready-to-use free spots:
 
 ```
-tuval: x -300…1220, y -200…440 (8 widget)
-boş alan: sağında --x 1244 --y -200 · altında --x -300 --y 464
+canvas: x -300…1220, y -200…440 (8 widgets)
+free space: right --x 1244 --y -200 · below --x -300 --y 464
 ```
 
-- To add something **next to** the board, omit `--x/--y` (the server picks the "right of" spot) or copy the `sağında` flags.
-- To start a new **row below** everything, copy the `altında` flags.
+- To add something **next to** the board, omit `--x/--y` (the server picks the "right of" spot) or copy the `right` flags.
+- To start a new **row below** everything, copy the `below` flags.
 - To put something **next to a specific widget**, read its `x,y` and `w×h` from `adash ls` and add 24: right of it is `--x (x+w+24) --y y`; below it is `--x x --y (y+h+24)`.
 - A spot is free when your rectangle `[x, x+w) × [y, y+h)` overlaps no other widget's rectangle. Frames are the exception: placing a widget inside a frame is how you group things.
 
@@ -86,20 +86,20 @@ boş alan: sağında --x 1244 --y -200 · altında --x -300 --y 464
 ### Daily profit log
 
 ```sh
-adash new log "Günlük Kârlar" --id karlar
-adash add karlar "LP" -150 --date "12 Kasım"       # negative amounts are fine
-adash add karlar "BTC 50x" 3500 --note "kaldıraçlı" # date defaults to today, e.g. "13 Kasım"
-adash new stat "Bakiye" --id bakiye --unit '$' --x 0 --y -224   # above the log
-adash set bakiye 12500 --delta -3.5 --label "toplam"
+adash new log "Daily Profits" --id profits
+adash add profits "LP" -150 --date "Nov 12"       # negative amounts are fine
+adash add profits "BTC 50x" 3500 --note "leveraged" # date defaults to today, e.g. "Nov 13"
+adash new stat "Balance" --id balance --unit '$' --x 0 --y -224   # above the log
+adash set balance 12500 --delta -3.5 --label "total"
 ```
 
 ### Dropping a photo
 
 ```sh
-adash img ~/Desktop/kedi.jpg --caption "Pamuk"            # uploads the file, then creates the widget
-adash img https://example.com/manzara.jpg --fit contain   # URL: no upload, used as src directly
-curl -s https://example.com/a.webp | adash img - --title "Ekran"   # bytes from stdin
-adash img ./foto.png --x 900 --y 0 --w 480 --h 360
+adash img ~/Desktop/cat.jpg --caption "Mochi"             # uploads the file, then creates the widget
+adash img https://example.com/landscape.jpg --fit contain # URL: no upload, used as src directly
+curl -s https://example.com/a.webp | adash img - --title "Screen"  # bytes from stdin
+adash img ./photo.png --x 900 --y 0 --w 480 --h 360
 ```
 
 A local file goes to `POST /api/uploads` as raw bytes. The `Content-Type` comes from the file's magic bytes (png, jpeg, webp, gif, avif; max 15 MB). SVG, HTML and files whose content does not match their extension are rejected before anything is sent. The widget title defaults to the file name without extension. With `--json`, the output is the widget plus an `upload` field: `{url, bytes, type}`.
@@ -107,7 +107,7 @@ A local file goes to `POST /api/uploads` as raw bytes. The `Content-Type` comes 
 ### YouTube / Spotify embed, web page, link
 
 ```sh
-adash embed "https://www.youtube.com/watch?v=dQw4w9WgXcQ" --title "Müzik"
+adash embed "https://www.youtube.com/watch?v=dQw4w9WgXcQ" --title "Music"
 adash embed https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M
 adash web https://news.ycombinator.com --w 720 --h 900
 adash link https://github.com/anthropics --title "GitHub"
@@ -118,21 +118,21 @@ Only `http://` and `https://` URLs are accepted. YouTube (watch, youtu.be, short
 ### Todo list
 
 ```sh
-adash new todo "Bugün" --id bugun
-adash todo bugun "Süt al"              # adds a row; prints its item id
-adash todo bugun "Faturayı öde"
-adash get bugun                        # [ ] / [x] rows with their ids
-adash done bugun <itemId>
-adash undone bugun <itemId>
-adash edit bugun <itemId> --text "Süt al (2 lt)"
-adash rm bugun <itemId>
+adash new todo "Today" --id today
+adash todo today "Buy milk"            # adds a row; prints its item id
+adash todo today "Pay the bill"
+adash get today                        # [ ] / [x] rows with their ids
+adash done today <itemId>
+adash undone today <itemId>
+adash edit today <itemId> --text "Buy milk (2 L)"
+adash rm today <itemId>
 ```
 
 ### Sticky notes
 
 ```sh
-adash sticky "Cuma: vergi son gün" --color pink
-printf 'Alışveriş\n- ekmek\n- peynir\n' | adash sticky -     # multi-line from stdin
+adash sticky "Friday: tax deadline" --color pink
+printf 'Shopping\n- bread\n- cheese\n' | adash sticky -     # multi-line from stdin
 ```
 
 The title (and so the generated id) comes from the first line of the text unless you pass `--title`.
@@ -142,19 +142,19 @@ The title (and so the generated id) comes from the first line of the text unless
 A frame is a titled, tinted rectangle drawn behind other widgets. Dragging it in the browser moves every widget whose **center** is inside it. It is not a container in the database; membership is pure geometry. So: create the frame, then place widgets inside its rectangle.
 
 ```sh
-adash frame "Kripto" --color blue --x 0 --y 600 --w 1000 --h 560 --id kripto
+adash frame "Crypto" --color blue --x 0 --y 600 --w 1000 --h 560 --id crypto
 adash new stat "BTC" --id btc --x 32 --y 680             # 32 px padding, room for the frame title
-adash new chart "BTC 7g" --id btc7 --x 356 --y 680 --w 600 --h 320
-adash move karlar --x 32 --y 904 --w 900 --h 220         # pull an existing widget into the frame
+adash new chart "BTC 7d" --id btc7 --x 356 --y 680 --w 600 --h 320
+adash move profits --x 32 --y 904 --w 900 --h 220        # pull an existing widget into the frame
 ```
 
 ### Moving, resizing, layering
 
 ```sh
-adash move karlar --x 480 --y -200      # negative values work as flag values
-adash move foto --w 640 --h 480
-adash move foto --z 100                 # bring to front (pick a z above the others in `adash ls`)
-adash move kripto --z -1                # send to back
+adash move profits --x 480 --y -200     # negative values work as flag values
+adash move photo --w 640 --h 480
+adash move photo --z 100                # bring to front (pick a z above the others in `adash ls`)
+adash move crypto --z -1                # send to back
 ```
 
 `move` changes only the flags you pass.
@@ -162,32 +162,32 @@ adash move kripto --z -1                # send to back
 ### Fix or remove
 
 ```sh
-adash edit karlar <itemId> --amount -200       # --note "" removes the note
-adash rm karlar <itemId>                       # remove one row
-adash title karlar "Kârlar (Kasım)"            # for a frame, this is its label
-adash rm karlar                                # delete the whole widget (ask the user first)
+adash edit profits <itemId> --amount -200      # --note "" removes the note
+adash rm profits <itemId>                      # remove one row
+adash title profits "Profits (November)"       # for a frame, this is its label
+adash rm profits                               # delete the whole widget (ask the user first)
 ```
 
 ## 4. Rules
 
-- Quote labels and texts that contain spaces. Negative numbers like `-150` count as values both in positional slots and after a flag (`--y -200`, `--x=-40`). Text that starts with `-` but is not flag-shaped (`"- süt al"`, `"-5 elma"`) is a value too. After `--`, every argument counts as a value, so put flags such as `--json` before `--` (`adash sticky --json -- "--garip"`).
+- Quote labels and texts that contain spaces. Negative numbers like `-150` count as values both in positional slots and after a flag (`--y -200`, `--x=-40`). Text that starts with `-` but is not flag-shaped (`"- buy milk"`, `"-5 apples"`) is a value too. After `--`, every argument counts as a value, so put flags such as `--json` before `--` (`adash sticky --json -- "--weird"`).
 - Positions and sizes are whole pixels: `--x 1.5` and `--w 0` are rejected.
 - Amounts must be numbers (`3500`, `-4.5`, `3,5`). Put units in `--unit`, not in the amount.
 - No thousands separators: `3.500` or `3,500` is rejected as ambiguous (exit 2) instead of being read as 3.5. Write `3500`. A single `.` or `,` is the decimal mark.
 - Do not delete or move widgets or rows you did not create unless the user asks. Prefer free space over stacking on top of existing widgets.
 - `custom` HTML runs sandboxed, with scripts allowed but no same-origin access. It cannot reach the dashboard's API or cookies. With `data.js` it becomes a live card that talks to the board only through `window.adash` (section 5).
-- Escape hatch: `adash api <METHOD> <path> [json | -]` makes any raw API call, e.g. a bulk move: `adash api PUT /api/layout '[{"id":"karlar","x":0,"y":0},{"id":"bakiye","x":444,"y":0}]'`. `adash schema` lists every endpoint.
+- Escape hatch: `adash api <METHOD> <path> [json | -]` makes any raw API call, e.g. a bulk move: `adash api PUT /api/layout '[{"id":"profits","x":0,"y":0},{"id":"balance","x":444,"y":0}]'`. `adash schema` lists every endpoint.
 
 ## 5. SDK: live JS cards
 
 A `custom` widget with `data.js` is a **live card**: your code runs inside the card's sandboxed iframe (`sandbox="allow-scripts"`, opaque origin, never same-origin) and reads and changes the board through `window.adash`. The card runs **only in a browser that has the board open**. Nothing runs on the server and there is no scheduler. For always-on jobs, call the CLI from cron instead.
 
 ```sh
-adash new custom "Toplayıcı" --id toplayici --js ./kart.js      # new card with code (optional --html file)
-adash js toplayici ./kart.js                                    # push new code (keeps html and state; creates nothing)
-cat kart.js | adash js toplayici -                              # same, from stdin
-adash get toplayici                                             # sizes of html / js / state
-adash get toplayici --json                                      # everything, including state
+adash new custom "Sync" --id sync --js ./card.js                # new card with code (optional --html file)
+adash js sync ./card.js                                         # push new code (keeps html and state; creates nothing)
+cat card.js | adash js sync -                                   # same, from stdin
+adash get sync                                                  # sizes of html / js / state
+adash get sync --json                                           # everything, including state
 adash schema --json                                             # .sdk = this section as JSON
 ```
 
@@ -202,7 +202,7 @@ The page is built in this order: the SDK bootstrap, then `data.html` (or, when e
 | `adash.get(id)` | one widget (rejects if missing) |
 | `adash.create({type, title, x?, y?, w?, h?, z?, config?, data?, id?})` | the new widget |
 | `adash.update(id, {title?, x?, y?, w?, h?, z?, config?, data?})` | the widget. `config`/`data` are shallow-merged and `null` deletes a key |
-| `adash.remove(id)` | `true` once the widget is hidden. Like a delete by hand, the board shows the **Geri al** (undo) toast and sends the DELETE after 5 s. Rejects for an unknown id |
+| `adash.remove(id)` | `true` once the widget is hidden. Like a delete by hand, the board shows the **Undo** toast and sends the DELETE after 5 s. Rejects for an unknown id |
 | `adash.addItem(id, item)` / `updateItem(id, itemId, patch)` / `removeItem(id, itemId)` | rows of log / chart / table / todo |
 | `adash.state.get()` | this card's own persisted object (`data.state`, `{}` when unset) |
 | `adash.state.set(obj)` / `adash.state.merge(patch)` | the new state. It applies locally at once and is saved debounced (400 ms quiet, at least every 2 s while writes keep coming, and when the tab is hidden or closed) |
@@ -216,22 +216,22 @@ The page is built in this order: the SDK bootstrap, then `data.html` (or, when e
 - **Never react to your own writes**: in `on("change")`, skip `e.self === true`. Otherwise the card loops until it hits the write limit. A card that saves state from its own echo 10 saves in a row gets its state writes paused (error badge) until its code reloads.
 - **State**: a plain JSON object of at most 64 KB as JSON (the server answers 413 above that). `PATCH data` is shallow-merged, so state writes never touch `js`/`html`.
 - **Arguments** must be plain JSON. Unknown fields (`update(id, {type})`), malformed ids and wrong shapes reject before anything is sent.
-- **Errors**: uncaught exceptions and unhandled rejections show a small red **Hata** badge on the card. It expands to the message and the line in your `js`. The **Konsol** button on the selected card shows the last 100 lines.
+- **Errors**: uncaught exceptions and unhandled rejections show a small red **Error** badge on the card. It expands to the message and the line in your `js`. The **Console** button on the selected card shows the last 100 lines.
 - **fetch()** works only against endpoints that allow any origin (`Access-Control-Allow-Origin: *`). The card's origin is opaque (`Origin: null`), it has no cookies, and there is no server proxy.
 - The card cannot read the board page (`parent.document` throws). `window.adash` is its only access to the board.
 
 ### Example (a): keep a stat equal to a profit log's total
 
 ```sh
-adash new log "Kârlar" --id karlar && adash new stat "Toplam" --id toplam
-adash new custom "Toplayıcı" --id toplayici --js ./toplayici.js
-adash add karlar "BTC" 3500     # the open board updates "toplam" to the new total
+adash new log "Profits" --id profits && adash new stat "Total" --id total
+adash new custom "Sync" --id sync --js ./sync.js
+adash add profits "BTC" 3500    # the open board updates "total" to the new total
 ```
 
 ```js
-// Keeps stat widget "toplam" equal to the sum of the log widget "karlar".
-const LOG = 'karlar';
-const STAT = 'toplam';
+// Keeps stat widget "total" equal to the sum of the log widget "profits".
+const LOG = 'profits';
+const STAT = 'total';
 const app = document.getElementById('app');
 
 async function sync() {
@@ -262,7 +262,7 @@ const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' 
 
 function show(s, note) {
   document.getElementById('p').textContent = s.price ? usd.format(s.price) : '...';
-  const at = s.at ? new Date(s.at).toLocaleTimeString('tr-TR') : '';
+  const at = s.at ? new Date(s.at).toLocaleTimeString('en-US') : '';
   document.getElementById('t').textContent = at + (note ? ' · ' + note : '');
 }
 
@@ -275,11 +275,11 @@ async function tick() {
     show(s);
     await adash.state.set(s);
   } catch (e) {
-    show(await adash.state.get(), 'eski veri: ' + e.message);
+    show(await adash.state.get(), 'stale data: ' + e.message);
   }
 }
 
-show(await adash.state.get(), 'önbellek');
+show(await adash.state.get(), 'cached');
 tick();
 setInterval(tick, REFRESH_MS);
 ```
@@ -290,12 +290,12 @@ setInterval(tick, REFRESH_MS);
 // Water tracker: the count lives in the card's own state (survives reloads and devices).
 const app = document.getElementById('app');
 app.innerHTML = '<div id="n" style="font-size:40px;font-weight:600"></div>'
-  + '<button id="add">+1 bardak</button> <button id="sub">-1</button> <button id="reset">Sıfırla</button>';
+  + '<button id="add">+1 glass</button> <button id="sub">-1</button> <button id="reset">Reset</button>';
 const today = new Date().toLocaleDateString('sv-SE'); // local YYYY-MM-DD, so the count resets at local midnight
 let s = await adash.state.get();
 if (s.day !== today) s = { day: today, count: 0 };
 
-const render = () => { document.getElementById('n').textContent = s.count + ' bardak'; };
+const render = () => { document.getElementById('n').textContent = s.count + (s.count === 1 ? ' glass' : ' glasses'); };
 const save = (count) => {
   s = { day: today, count: Math.max(0, count) };
   render();

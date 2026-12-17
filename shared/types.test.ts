@@ -13,8 +13,8 @@ import {
   WIDGET_GROUPS,
   WIDGET_ID_PATTERN,
   WIDGET_TYPES,
-  WIDGET_TYPE_NAMES_TR,
-  formatTrDate,
+  WIDGET_TYPE_NAMES,
+  formatShortDate,
   isCanvasColor,
   isRowWidgetType,
   isUploadMimeType,
@@ -30,7 +30,7 @@ describe('shared contract', () => {
   it('has 13 types with names, groups, defaults and min sizes', () => {
     expect(WIDGET_TYPES).toHaveLength(13);
     for (const t of WIDGET_TYPES) {
-      expect(WIDGET_TYPE_NAMES_TR[t]).toBeTruthy();
+      expect(WIDGET_TYPE_NAMES[t]).toBeTruthy();
       expect(WIDGET_GROUPS).toContain(WIDGET_GROUP_OF[t]);
       expect(DEFAULT_CONFIG[t]).toBeTypeOf('object');
       expect(DEFAULT_DATA[t]).toBeTypeOf('object');
@@ -61,9 +61,9 @@ describe('shared contract', () => {
     expect(isRowWidgetType('sticky')).toBe(false);
   });
 
-  it('formats Turkish dates as "D MMMM"', () => {
-    expect(formatTrDate(new Date(2026, 10, 12))).toBe('12 Kasım');
-    expect(formatTrDate(new Date(2026, 1, 3))).toBe('3 Şubat');
+  it('formats dates as "MMM D"', () => {
+    expect(formatShortDate(new Date(2026, 10, 12))).toBe('Nov 12');
+    expect(formatShortDate(new Date(2026, 1, 3))).toBe('Feb 3');
   });
 
   it('guards and id pattern', () => {
@@ -74,8 +74,8 @@ describe('shared contract', () => {
     expect(isCanvasColor('pink')).toBe(true);
     expect(isCanvasColor('red')).toBe(false);
     expect(CANVAS_COLORS).toContain('yellow');
-    expect(WIDGET_ID_PATTERN.test('karlar')).toBe(true);
-    expect(WIDGET_ID_PATTERN.test('gunluk-karlar-2')).toBe(true);
+    expect(WIDGET_ID_PATTERN.test('profits')).toBe(true);
+    expect(WIDGET_ID_PATTERN.test('daily-profits-2')).toBe(true);
     expect(WIDGET_ID_PATTERN.test('Bad_Id')).toBe(false);
     expect(WIDGET_ID_PATTERN.test('-x')).toBe(false);
   });
@@ -91,17 +91,17 @@ describe('shared contract', () => {
   });
 
   it('narrows the Widget union on type (compile-time check)', () => {
-    const body: CreateWidgetBody = { type: 'log', title: 'Günlük Kârlar', id: 'karlar', config: { unit: '$' } };
-    const sticky: CreateWidgetBody = { type: 'sticky', title: 'Not', x: -200, y: 40, data: { text: 'hi', color: 'pink' } };
+    const body: CreateWidgetBody = { type: 'log', title: 'Daily Profits', id: 'profits', config: { unit: '$' } };
+    const sticky: CreateWidgetBody = { type: 'sticky', title: 'Note', x: -200, y: 40, data: { text: 'hi', color: 'pink' } };
     const w = {
-      id: 'karlar', type: 'log', title: 'x', x: 0, y: 0, w: 420, h: 440, z: 1,
-      config: { unit: '$' }, data: { items: [{ id: 'a1', date: '12 Kasım', label: 'LP', amount: -150 }] },
+      id: 'profits', type: 'log', title: 'x', x: 0, y: 0, w: 420, h: 440, z: 1,
+      config: { unit: '$' }, data: { items: [{ id: 'a1', date: 'Nov 12', label: 'LP', amount: -150 }] },
       createdAt: '', updatedAt: '',
     } as Widget;
     let total = 0;
     if (w.type === 'log') total = w.data.items.reduce((s, i) => s + (i.amount ?? 0), 0);
     const todoPatch: ItemPatch<'todo'> = { done: true };
-    const move: LayoutItemInput = { id: 'karlar', z: 5 };
+    const move: LayoutItemInput = { id: 'profits', z: 5 };
     expect(body.type).toBe('log');
     expect(sticky.type).toBe('sticky');
     expect(total).toBe(-150);

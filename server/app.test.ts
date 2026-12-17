@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { formatTrDate, type ChangeEvent, type LogItem, type Widget } from '../shared/types';
+import { formatShortDate, type ChangeEvent, type LogItem, type Widget } from '../shared/types';
 import { createApp, defaultSize, type AdashApp } from './index';
 import { slugify, uniqueSlug } from './validate';
 
@@ -42,23 +42,23 @@ describe('widgets CRUD', () => {
     const a = make();
     expect((await call(a, 'GET', '/api/health')).json).toEqual({ ok: true });
 
-    const c = await call(a, 'POST', '/api/widgets', { type: 'stat', title: 'Bakiye', data: { value: '1200' } });
+    const c = await call(a, 'POST', '/api/widgets', { type: 'stat', title: 'Balance', data: { value: '1200' } });
     expect(c.status).toBe(201);
     const w = c.json as Widget;
-    expect(w).toMatchObject({ id: 'bakiye', type: 'stat', title: 'Bakiye', x: 0, y: 0, w: 300, h: 200, z: 0 });
+    expect(w).toMatchObject({ id: 'balance', type: 'stat', title: 'Balance', x: 0, y: 0, w: 300, h: 200, z: 0 });
     expect(w.data).toEqual({ value: 1200 });
     expect(w.createdAt).toMatch(/^\d{4}-\d\d-\d\dT/);
 
     expect((await call(a, 'GET', '/api/widgets')).json).toHaveLength(1);
-    expect((await call(a, 'GET', '/api/widgets/bakiye')).json.title).toBe('Bakiye');
+    expect((await call(a, 'GET', '/api/widgets/balance')).json.title).toBe('Balance');
 
-    const p = await call(a, 'PATCH', '/api/widgets/bakiye', { title: 'Yeni', w: 400, x: -50, z: 7 });
+    const p = await call(a, 'PATCH', '/api/widgets/balance', { title: 'New', w: 400, x: -50, z: 7 });
     expect(p.status).toBe(200);
-    expect(p.json).toMatchObject({ title: 'Yeni', w: 400, h: 200, x: -50, y: 0, z: 7, type: 'stat' });
+    expect(p.json).toMatchObject({ title: 'New', w: 400, h: 200, x: -50, y: 0, z: 7, type: 'stat' });
 
-    expect((await call(a, 'DELETE', '/api/widgets/bakiye')).json).toEqual({ ok: true });
-    expect((await call(a, 'GET', '/api/widgets/bakiye')).status).toBe(404);
-    expect((await call(a, 'DELETE', '/api/widgets/bakiye')).status).toBe(404);
+    expect((await call(a, 'DELETE', '/api/widgets/balance')).json).toEqual({ ok: true });
+    expect((await call(a, 'GET', '/api/widgets/balance')).status).toBe(404);
+    expect((await call(a, 'DELETE', '/api/widgets/balance')).status).toBe(404);
   });
 
   it('applies type defaults, merging request config/data over them', async () => {
@@ -83,10 +83,10 @@ describe('widgets CRUD', () => {
       id: 's',
       type: 'stat',
       title: 'S',
-      data: { value: 1, label: 'eski', unit: '$', delta: 2 },
+      data: { value: 1, label: 'old', unit: '$', delta: 2 },
     });
     const p = await call(a, 'PATCH', '/api/widgets/s', { data: { value: '5', delta: null } });
-    expect(p.json.data).toEqual({ value: 5, label: 'eski', unit: '$' });
+    expect(p.json.data).toEqual({ value: 5, label: 'old', unit: '$' });
 
     await call(a, 'POST', '/api/widgets', { id: 'l', type: 'log', title: 'L' });
     const pc = await call(a, 'PATCH', '/api/widgets/l', { config: { showChart: false } });
@@ -165,46 +165,46 @@ describe('slugs', () => {
   it('suffixes -2, -3 on collision and stays within 64 chars', async () => {
     const a = make();
     const ids = [];
-    for (let i = 0; i < 3; i++) ids.push((await call(a, 'POST', '/api/widgets', { type: 'note', title: 'Günlük Kârlar' })).json.id);
-    expect(ids).toEqual(['gunluk-karlar', 'gunluk-karlar-2', 'gunluk-karlar-3']);
+    for (let i = 0; i < 3; i++) ids.push((await call(a, 'POST', '/api/widgets', { type: 'note', title: 'Daily Profits' })).json.id);
+    expect(ids).toEqual(['daily-profits', 'daily-profits-2', 'daily-profits-3']);
     const long = uniqueSlug('b'.repeat(80), (s) => s === 'b'.repeat(64));
     expect(long).toBe('b'.repeat(62) + '-2');
   });
 
   it('returns 409 when an explicit id is taken', async () => {
     const a = make();
-    expect((await call(a, 'POST', '/api/widgets', { id: 'karlar', type: 'log', title: 'A' })).status).toBe(201);
-    const dup = await call(a, 'POST', '/api/widgets', { id: 'karlar', type: 'log', title: 'B' });
+    expect((await call(a, 'POST', '/api/widgets', { id: 'profits', type: 'log', title: 'A' })).status).toBe(201);
+    const dup = await call(a, 'POST', '/api/widgets', { id: 'profits', type: 'log', title: 'B' });
     expect(dup.status).toBe(409);
-    expect(dup.json.error).toMatch(/karlar/);
+    expect(dup.json.error).toMatch(/profits/);
   });
 });
 
 describe('items', () => {
   it('adds, edits, deletes log items with coercion and defaults', async () => {
     const a = make();
-    await call(a, 'POST', '/api/widgets', { id: 'karlar', type: 'log', title: 'Günlük Kârlar' });
-    const i1 = await call(a, 'POST', '/api/widgets/karlar/items', { label: 'LP', amount: '-150', date: '12 Kasım' });
+    await call(a, 'POST', '/api/widgets', { id: 'profits', type: 'log', title: 'Daily Profits' });
+    const i1 = await call(a, 'POST', '/api/widgets/profits/items', { label: 'LP', amount: '-150', date: 'Nov 12' });
     expect(i1.status).toBe(201);
-    expect(i1.json).toMatchObject({ label: 'LP', amount: -150, date: '12 Kasım' });
+    expect(i1.json).toMatchObject({ label: 'LP', amount: -150, date: 'Nov 12' });
     expect(i1.json.id).toMatch(/^[A-Za-z0-9_-]{8}$/);
-    const i2 = await call(a, 'POST', '/api/widgets/karlar/items', { label: 'BTC 50x', amount: 3500 });
-    expect(i2.json.date).toBe(formatTrDate(new Date()));
+    const i2 = await call(a, 'POST', '/api/widgets/profits/items', { label: 'BTC 50x', amount: 3500 });
+    expect(i2.json.date).toBe(formatShortDate(new Date()));
 
-    const w = (await call(a, 'GET', '/api/widgets/karlar')).json;
+    const w = (await call(a, 'GET', '/api/widgets/profits')).json;
     expect(w.data.items.map((i: LogItem) => i.label)).toEqual(['LP', 'BTC 50x']);
     expect(w.data.items.reduce((s: number, i: LogItem) => s + (i.amount ?? 0), 0)).toBe(3350);
 
-    const e = await call(a, 'PATCH', `/api/widgets/karlar/items/${i1.json.id}`, { label: 'LP fee', note: 'x' });
+    const e = await call(a, 'PATCH', `/api/widgets/profits/items/${i1.json.id}`, { label: 'LP fee', note: 'x' });
     expect(e.json).toMatchObject({ id: i1.json.id, label: 'LP fee', amount: -150, note: 'x' });
-    const e2 = await call(a, 'PATCH', `/api/widgets/karlar/items/${i1.json.id}`, { amount: null, note: null });
-    expect(e2.json).toEqual({ id: i1.json.id, label: 'LP fee', date: '12 Kasım' });
-    expect((await call(a, 'PATCH', `/api/widgets/karlar/items/${i1.json.id}`, { amount: 'abc' })).status).toBe(400);
+    const e2 = await call(a, 'PATCH', `/api/widgets/profits/items/${i1.json.id}`, { amount: null, note: null });
+    expect(e2.json).toEqual({ id: i1.json.id, label: 'LP fee', date: 'Nov 12' });
+    expect((await call(a, 'PATCH', `/api/widgets/profits/items/${i1.json.id}`, { amount: 'abc' })).status).toBe(400);
 
-    expect((await call(a, 'DELETE', `/api/widgets/karlar/items/${i1.json.id}`)).json).toEqual({ ok: true });
-    expect((await call(a, 'GET', '/api/widgets/karlar')).json.data.items).toHaveLength(1);
-    expect((await call(a, 'DELETE', `/api/widgets/karlar/items/${i1.json.id}`)).status).toBe(404);
-    expect((await call(a, 'PATCH', '/api/widgets/karlar/items/bad!id', {})).status).toBe(400);
+    expect((await call(a, 'DELETE', `/api/widgets/profits/items/${i1.json.id}`)).json).toEqual({ ok: true });
+    expect((await call(a, 'GET', '/api/widgets/profits')).json.data.items).toHaveLength(1);
+    expect((await call(a, 'DELETE', `/api/widgets/profits/items/${i1.json.id}`)).status).toBe(404);
+    expect((await call(a, 'PATCH', '/api/widgets/profits/items/bad!id', {})).status).toBe(400);
   });
 
   it('handles chart and table items; table cells merge', async () => {
@@ -214,14 +214,14 @@ describe('items', () => {
     expect(pt.json).toMatchObject({ x: 'Pzt', y: 3.5 });
     expect((await call(a, 'POST', '/api/widgets/c/items', { x: 'Sal' })).status).toBe(400);
 
-    await call(a, 'POST', '/api/widgets', { id: 't', type: 'table', title: 'T', config: { columns: ['ad', 'adet'] } });
-    const row = await call(a, 'POST', '/api/widgets/t/items', { cells: { ad: 'elma', adet: 3 } });
-    expect(row.json.cells).toEqual({ ad: 'elma', adet: 3 });
-    const ed = await call(a, 'PATCH', `/api/widgets/t/items/${row.json.id}`, { cells: { adet: 5, renk: 'kırmızı' } });
-    expect(ed.json.cells).toEqual({ ad: 'elma', adet: 5, renk: 'kırmızı' });
-    const rm = await call(a, 'PATCH', `/api/widgets/t/items/${row.json.id}`, { cells: { renk: null } });
-    expect(rm.json.cells).toEqual({ ad: 'elma', adet: 5 });
-    expect((await call(a, 'POST', '/api/widgets/t/items', { cells: { ad: { nested: 1 } } })).status).toBe(400);
+    await call(a, 'POST', '/api/widgets', { id: 't', type: 'table', title: 'T', config: { columns: ['name', 'qty'] } });
+    const row = await call(a, 'POST', '/api/widgets/t/items', { cells: { name: 'apple', qty: 3 } });
+    expect(row.json.cells).toEqual({ name: 'apple', qty: 3 });
+    const ed = await call(a, 'PATCH', `/api/widgets/t/items/${row.json.id}`, { cells: { qty: 5, color: 'red' } });
+    expect(ed.json.cells).toEqual({ name: 'apple', qty: 5, color: 'red' });
+    const rm = await call(a, 'PATCH', `/api/widgets/t/items/${row.json.id}`, { cells: { color: null } });
+    expect(rm.json.cells).toEqual({ name: 'apple', qty: 5 });
+    expect((await call(a, 'POST', '/api/widgets/t/items', { cells: { name: { nested: 1 } } })).status).toBe(400);
   });
 
   it('rejects items on non-row widgets and missing widgets', async () => {
@@ -257,9 +257,9 @@ describe('layout + placement', () => {
     await call(a, 'POST', '/api/widgets', { type: 'note', title: 'c', x: -500, y: -300 }); // 320x220, z 2
     const d = (await call(a, 'POST', '/api/widgets', { type: 'chart', title: 'd' })).json;
     expect(d).toMatchObject({ x: 648, y: -300, z: 3 });
-    const f = (await call(a, 'POST', '/api/widgets', { type: 'frame', title: 'Bölge' })).json;
+    const f = (await call(a, 'POST', '/api/widgets', { type: 'frame', title: 'Area' })).json;
     expect(f).toMatchObject({ x: 648 + 640 + 24, y: -300, w: 900, h: 600, z: -1 });
-    const f2 = (await call(a, 'POST', '/api/widgets', { type: 'frame', title: 'Bölge 2' })).json;
+    const f2 = (await call(a, 'POST', '/api/widgets', { type: 'frame', title: 'Area 2' })).json;
     expect(f2.z).toBe(-2);
     // only one coordinate given: the other takes the auto-placed value
     const g = (await call(a, 'POST', '/api/widgets', { type: 'stat', title: 'g', y: 999 })).json;
@@ -378,8 +378,8 @@ describe('v2 widget data validation', () => {
 
   it('sticky/frame colors', async () => {
     const a = make();
-    const s = (await call(a, 'POST', '/api/widgets', { type: 'sticky', title: 's', data: { text: 'merhaba', color: 'pink' } })).json;
-    expect(s.data).toEqual({ text: 'merhaba', color: 'pink' });
+    const s = (await call(a, 'POST', '/api/widgets', { type: 'sticky', title: 's', data: { text: 'hello', color: 'pink' } })).json;
+    expect(s.data).toEqual({ text: 'hello', color: 'pink' });
     expect((await call(a, 'POST', '/api/widgets', { type: 'sticky', title: 's' })).json.data).toEqual({ text: '' });
     expect((await call(a, 'POST', '/api/widgets', { type: 'sticky', title: 's', data: { color: 'red' } })).status).toBe(400);
     const f = (await call(a, 'POST', '/api/widgets', { type: 'frame', title: 'f', data: { color: 'blue' } })).json;
@@ -392,27 +392,27 @@ describe('v2 widget data validation', () => {
 describe('todo items', () => {
   it('adds, toggles, edits and deletes todo rows', async () => {
     const a = make();
-    await call(a, 'POST', '/api/widgets', { id: 'yap', type: 'todo', title: 'Yapılacaklar' });
-    const t1 = await call(a, 'POST', '/api/widgets/yap/items', { text: 'Süt al' });
+    await call(a, 'POST', '/api/widgets', { id: 'tasks', type: 'todo', title: 'To-Do' });
+    const t1 = await call(a, 'POST', '/api/widgets/tasks/items', { text: 'Buy milk' });
     expect(t1.status).toBe(201);
-    expect(t1.json).toEqual({ id: t1.json.id, text: 'Süt al', done: false });
-    const t2 = (await call(a, 'POST', '/api/widgets/yap/items', { text: '', done: 'true' })).json;
+    expect(t1.json).toEqual({ id: t1.json.id, text: 'Buy milk', done: false });
+    const t2 = (await call(a, 'POST', '/api/widgets/tasks/items', { text: '', done: 'true' })).json;
     expect(t2).toMatchObject({ text: '', done: true });
-    expect((await call(a, 'POST', '/api/widgets/yap/items', {})).status).toBe(400);
-    expect((await call(a, 'POST', '/api/widgets/yap/items', { text: 'x', done: 'maybe' })).status).toBe(400);
+    expect((await call(a, 'POST', '/api/widgets/tasks/items', {})).status).toBe(400);
+    expect((await call(a, 'POST', '/api/widgets/tasks/items', { text: 'x', done: 'maybe' })).status).toBe(400);
 
-    const d = await call(a, 'PATCH', `/api/widgets/yap/items/${t1.json.id}`, { done: 1 });
-    expect(d.json).toEqual({ id: t1.json.id, text: 'Süt al', done: true });
-    const e = await call(a, 'PATCH', `/api/widgets/yap/items/${t1.json.id}`, { text: 'Süt al (2L)', done: false });
-    expect(e.json).toEqual({ id: t1.json.id, text: 'Süt al (2L)', done: false });
+    const d = await call(a, 'PATCH', `/api/widgets/tasks/items/${t1.json.id}`, { done: 1 });
+    expect(d.json).toEqual({ id: t1.json.id, text: 'Buy milk', done: true });
+    const e = await call(a, 'PATCH', `/api/widgets/tasks/items/${t1.json.id}`, { text: 'Buy milk (2L)', done: false });
+    expect(e.json).toEqual({ id: t1.json.id, text: 'Buy milk (2L)', done: false });
 
-    const w = (await call(a, 'GET', '/api/widgets/yap')).json;
+    const w = (await call(a, 'GET', '/api/widgets/tasks')).json;
     expect(w.data.items.map((i: any) => [i.text, i.done])).toEqual([
-      ['Süt al (2L)', false],
+      ['Buy milk (2L)', false],
       ['', true],
     ]);
-    expect((await call(a, 'DELETE', `/api/widgets/yap/items/${t2.id}`)).json).toEqual({ ok: true });
-    expect((await call(a, 'GET', '/api/widgets/yap')).json.data.items).toHaveLength(1);
+    expect((await call(a, 'DELETE', `/api/widgets/tasks/items/${t2.id}`)).json).toEqual({ ok: true });
+    expect((await call(a, 'GET', '/api/widgets/tasks')).json.data.items).toHaveLength(1);
   });
 
   it('normalizes data.items on create', async () => {
@@ -460,7 +460,7 @@ describe('schema', () => {
     expect(s.widgetTypes.find((t: any) => t.type === 'log').item.map((f: any) => f.name)).toContain('amount');
     expect(s.widgetTypes.find((t: any) => t.type === 'todo').item.map((f: any) => f.name)).toEqual(['text', 'done']);
     const sticky = s.widgetTypes.find((t: any) => t.type === 'sticky');
-    expect(sticky).toMatchObject({ group: 'Plan', nameTr: 'Yapışkan Not', defaultSize: { w: 220, h: 220 }, minSize: { w: 60, h: 60 } });
+    expect(sticky).toMatchObject({ group: 'Plan', nameTr: 'Sticky Note', defaultSize: { w: 220, h: 220 }, minSize: { w: 60, h: 60 } });
     for (const t of s.widgetTypes) expect(t.rowBased).toBe(['log', 'chart', 'table', 'todo'].includes(t.type));
     const paths = s.endpoints.map((e: any) => e.path);
     for (const p of ['/api/events', '/api/uploads', '/uploads/:name', '/api/preview?url=', '/api/layout']) expect(paths).toContain(p);
@@ -502,7 +502,7 @@ describe('custom live JS data', () => {
     const atLimit = { s: 'y'.repeat(64 * 1024 - 8) }; // {"s":"..."} = 8 bytes of framing
     expect((await call(a, 'PATCH', '/api/widgets/k', { data: { state: atLimit } })).status).toBe(200);
     // multi-byte characters count as UTF-8 bytes
-    expect((await call(a, 'PATCH', '/api/widgets/k', { data: { state: { s: 'ş'.repeat(40 * 1024) } } })).status).toBe(413);
+    expect((await call(a, 'PATCH', '/api/widgets/k', { data: { state: { s: 'é'.repeat(40 * 1024) } } })).status).toBe(413);
     expect((await call(a, 'GET', '/api/widgets/k')).json.data.js).toBe('x');
   });
 
@@ -646,11 +646,11 @@ describe('persistence', () => {
     tmp = mkdtempSync(join(tmpdir(), 'adash-db-'));
     const dbPath = join(tmp, 'sub', 'adash.db');
     const a1 = createApp({ dbPath });
-    await call(a1, 'POST', '/api/widgets', { id: 'p', type: 'note', title: 'P', data: { text: 'merhaba' } });
+    await call(a1, 'POST', '/api/widgets', { id: 'p', type: 'note', title: 'P', data: { text: 'hello' } });
     a1.close();
     const a2 = createApp({ dbPath });
     current = a2;
-    expect((await call(a2, 'GET', '/api/widgets/p')).json.data.text).toBe('merhaba');
+    expect((await call(a2, 'GET', '/api/widgets/p')).json.data.text).toBe('hello');
   });
 });
 
@@ -754,7 +754,7 @@ describe('boards', () => {
 
   it('starts with one board and puts widgets on it by default', async () => {
     const a = mk();
-    expect((await call(a, 'GET', '/api/boards')).json).toMatchObject([{ id: 'main', name: 'Ana Pano', pos: 0, widgets: 0 }]);
+    expect((await call(a, 'GET', '/api/boards')).json).toMatchObject([{ id: 'main', name: 'Main', pos: 0, widgets: 0 }]);
     const w = await call(a, 'POST', '/api/widgets', { type: 'note', title: 'N' });
     expect(w.json.board).toBe('main');
     expect((await call(a, 'GET', '/api/boards')).json[0].widgets).toBe(1);
@@ -763,62 +763,62 @@ describe('boards', () => {
 
   it('creates boards with slugged ids; placement and z are per board', async () => {
     const a = mk();
-    const b = await call(a, 'POST', '/api/boards', { name: '  Okul  İşleri ' });
+    const b = await call(a, 'POST', '/api/boards', { name: '  Café  Notes ' });
     expect(b.status).toBe(201);
-    expect(b.json).toMatchObject({ id: 'okul-isleri', name: 'Okul İşleri', pos: 1, widgets: 0 });
-    expect((await call(a, 'POST', '/api/boards', { name: 'Okul İşleri' })).json.id).toBe('okul-isleri-2');
+    expect(b.json).toMatchObject({ id: 'cafe-notes', name: 'Café Notes', pos: 1, widgets: 0 });
+    expect((await call(a, 'POST', '/api/boards', { name: 'Café Notes' })).json.id).toBe('cafe-notes-2');
     expect((await call(a, 'POST', '/api/boards', { name: 'X', id: 'main' })).status).toBe(409);
     expect((await call(a, 'POST', '/api/boards', { name: ' ' })).status).toBe(400);
 
     await call(a, 'POST', '/api/widgets', { type: 'note', title: 'A' });
     await call(a, 'POST', '/api/widgets', { type: 'note', title: 'B' });
     // First widget of the new board starts at 0,0 / z 0, whatever is on the other board.
-    const w = await call(a, 'POST', '/api/widgets', { type: 'note', title: 'C', board: 'okul-isleri' });
-    expect(w.json).toMatchObject({ board: 'okul-isleri', x: 0, y: 0, z: 0 });
-    expect((await call(a, 'POST', '/api/widgets', { type: 'note', title: 'D', board: 'yok' })).status).toBe(400);
+    const w = await call(a, 'POST', '/api/widgets', { type: 'note', title: 'C', board: 'cafe-notes' });
+    expect(w.json).toMatchObject({ board: 'cafe-notes', x: 0, y: 0, z: 0 });
+    expect((await call(a, 'POST', '/api/widgets', { type: 'note', title: 'D', board: 'missing' })).status).toBe(400);
 
-    expect((await call(a, 'GET', '/api/widgets?board=okul-isleri')).json.map((x: any) => x.id)).toEqual(['c']);
+    expect((await call(a, 'GET', '/api/widgets?board=cafe-notes')).json.map((x: any) => x.id)).toEqual(['c']);
     expect((await call(a, 'GET', '/api/widgets?board=main')).json.map((x: any) => x.id)).toEqual(['a', 'b']);
     expect((await call(a, 'GET', '/api/widgets')).json).toHaveLength(3);
-    expect((await call(a, 'GET', '/api/widgets?board=yok')).status).toBe(404);
+    expect((await call(a, 'GET', '/api/widgets?board=missing')).status).toBe(404);
     a.close();
   });
 
   it('PATCH board moves a widget to the front of another board', async () => {
     const a = mk();
-    await call(a, 'POST', '/api/boards', { name: 'Aile' });
-    await call(a, 'POST', '/api/widgets', { type: 'note', title: 'X', board: 'aile', z: 7 });
+    await call(a, 'POST', '/api/boards', { name: 'Family' });
+    await call(a, 'POST', '/api/widgets', { type: 'note', title: 'X', board: 'family', z: 7 });
     await call(a, 'POST', '/api/widgets', { type: 'note', title: 'A', x: 50, y: 60 });
     const events: any[] = [];
     a.bus.subscribe((e) => events.push(e));
-    const moved = await call(a, 'PATCH', '/api/widgets/a', { board: 'aile' });
-    expect(moved.json).toMatchObject({ board: 'aile', x: 50, y: 60, z: 8 });
-    expect(events).toEqual([{ kind: 'widget', id: 'a', board: 'aile' }]);
-    expect((await call(a, 'PATCH', '/api/widgets/a', { board: 'yok' })).status).toBe(400);
+    const moved = await call(a, 'PATCH', '/api/widgets/a', { board: 'family' });
+    expect(moved.json).toMatchObject({ board: 'family', x: 50, y: 60, z: 8 });
+    expect(events).toEqual([{ kind: 'widget', id: 'a', board: 'family' }]);
+    expect((await call(a, 'PATCH', '/api/widgets/a', { board: 'missing' })).status).toBe(400);
     expect((await call(a, 'GET', '/api/widgets?board=main')).json).toEqual([]);
     a.close();
   });
 
   it('renames; refuses to delete a non-empty board without ?widgets=delete, and the last board', async () => {
     const a = mk();
-    await call(a, 'POST', '/api/boards', { name: 'Aile' });
-    expect((await call(a, 'PATCH', '/api/boards/aile', { name: 'Ev' })).json).toMatchObject({ id: 'aile', name: 'Ev' });
-    await call(a, 'POST', '/api/widgets', { type: 'note', title: 'A', board: 'aile' });
+    await call(a, 'POST', '/api/boards', { name: 'Family' });
+    expect((await call(a, 'PATCH', '/api/boards/family', { name: 'Home' })).json).toMatchObject({ id: 'family', name: 'Home' });
+    await call(a, 'POST', '/api/widgets', { type: 'note', title: 'A', board: 'family' });
     await call(a, 'POST', '/api/widgets', { type: 'note', title: 'M' });
 
-    expect((await call(a, 'DELETE', '/api/boards/aile')).status).toBe(409);
+    expect((await call(a, 'DELETE', '/api/boards/family')).status).toBe(409);
     expect((await call(a, 'GET', '/api/widgets/a')).status).toBe(200);
     const events: any[] = [];
     a.bus.subscribe((e) => events.push(e));
-    expect((await call(a, 'DELETE', '/api/boards/aile?widgets=delete')).json).toEqual({ ok: true, deletedWidgets: 1 });
+    expect((await call(a, 'DELETE', '/api/boards/family?widgets=delete')).json).toEqual({ ok: true, deletedWidgets: 1 });
     expect(events).toEqual([
-      { kind: 'delete', id: 'a', board: 'aile' },
-      { kind: 'board', id: 'aile' },
+      { kind: 'delete', id: 'a', board: 'family' },
+      { kind: 'board', id: 'family' },
     ]);
     expect((await call(a, 'GET', '/api/widgets/a')).status).toBe(404);
     expect((await call(a, 'GET', '/api/widgets/m')).status).toBe(200);
     expect((await call(a, 'DELETE', '/api/boards/main?widgets=delete')).status).toBe(409);
-    expect((await call(a, 'DELETE', '/api/boards/yok')).status).toBe(404);
+    expect((await call(a, 'DELETE', '/api/boards/missing')).status).toBe(404);
     a.close();
   });
 });

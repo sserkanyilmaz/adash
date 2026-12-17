@@ -127,8 +127,8 @@ describe('imageAutoSize', () => {
     const r = imageAutoSize(def, { width: 1000, height: 2000 })!;
     expect(r.h).toBe(IMAGE_AUTO_MAX_SIDE);
     expect(r.w).toBe(200);
-    const pano = imageAutoSize(def, { width: 10000, height: 100 })!;
-    expect(pano).toEqual({ w: 320, h: 60 });
+    const panorama = imageAutoSize(def, { width: 10000, height: 100 })!;
+    expect(panorama).toEqual({ w: 320, h: 60 });
   });
   it('is a no-op for the default ratio or a broken size', () => {
     expect(imageAutoSize(def, { width: 1200, height: 900 })).toBeNull();

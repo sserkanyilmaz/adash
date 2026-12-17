@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { safeHttpUrl } from '../../../../shared/embed';
 import type { CanvasColor, PreviewResponse } from '../../../../shared/types';
 import { fetchPreview } from '../../api';
-import { CANVAS_COLORS, COLOR_NAMES_TR } from './colors';
+import { CANVAS_COLORS, COLOR_NAMES } from './colors';
 import { createPreviewCache } from './previewCache';
 import { hostLabel, normalizeUrlInput } from './url';
 
@@ -53,15 +53,15 @@ export function ColorSwatches({
   className?: string;
 }) {
   return (
-    <div className={`v2-swatches no-drag ${className ?? ''}`} role="radiogroup" aria-label="Renk">
+    <div className={`v2-swatches no-drag ${className ?? ''}`} role="radiogroup" aria-label="Color">
       {CANVAS_COLORS.map((c) => (
         <button
           key={c}
           type="button"
           role="radio"
           aria-checked={c === value}
-          aria-label={COLOR_NAMES_TR[c]}
-          title={COLOR_NAMES_TR[c]}
+          aria-label={COLOR_NAMES[c]}
+          title={COLOR_NAMES[c]}
           className={`v2-swatch paper-${c} ${c === value ? 'on' : ''}`}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
@@ -118,7 +118,7 @@ export function UrlPrompt({
       <div className="v2-prompt-title">{title}</div>
       {(invalid || hint) && (
         <div className={`v2-prompt-hint ${invalid ? 'warn' : ''}`}>
-          {invalid ? 'Bu adres açılamıyor. Yalnızca http(s) bağlantıları çalışır.' : hint}
+          {invalid ? "This address can't be opened. Only http(s) links work." : hint}
         </div>
       )}
       <div className="v2-prompt-row">
@@ -126,7 +126,7 @@ export function UrlPrompt({
           className={`field v2-prompt-input ${bad ? 'bad' : ''}`}
           value={draft}
           placeholder={placeholder}
-          aria-label="Bağlantı adresi"
+          aria-label="Link address"
           aria-invalid={bad || undefined}
           inputMode="url"
           autoComplete="off"
@@ -139,10 +139,10 @@ export function UrlPrompt({
           onPaste={(e) => e.stopPropagation()}
         />
         <button type="submit" className="btn-pill" disabled={!draft.trim()}>
-          Ekle
+          Add
         </button>
       </div>
-      {bad && <div className="v2-prompt-hint warn">Geçerli bir http(s) adresi yaz.</div>}
+      {bad && <div className="v2-prompt-hint warn">Enter a valid http(s) address.</div>}
       {children}
     </form>
   );
@@ -219,11 +219,11 @@ export function LinkCard({
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label={`${title || host} yeni sekmede aç`}
-          title="Yeni sekmede aç"
+          aria-label={`Open ${title || host} in new tab`}
+          title="Open in new tab"
           onPointerDown={(e) => e.stopPropagation()}
         >
-          {big ? 'Yeni sekmede aç' : <ExternalIcon />}
+          {big ? 'Open in new tab' : <ExternalIcon />}
         </a>
       )}
     </div>

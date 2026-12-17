@@ -5,8 +5,6 @@ direction, zoom, and put live data widgets, media and planning tools side by sid
 the browser; AI agents edit it through a zero-dependency CLI or the HTTP API. Every widget is a
 database row, and the browser shows every change live over SSE.
 
-The UI and CLI output are in Turkish.
-
 Stack: Node 22 + Hono + SQLite (`node:sqlite`, no native deps) on the server, React 18 + Vite in
 the browser, a plain Node script as the CLI. Design notes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

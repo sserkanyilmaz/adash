@@ -32,7 +32,7 @@ function readVV(): VV | null {
 /**
  * Recovery when the browser zoomed the page itself (pinch over an iframe, a
  * double-tap, a gesture before the app loaded): a small pill pinned to the
- * visual viewport, drawn at constant size whatever the page scale. "Sıfırla"
+ * visual viewport, drawn at constant size whatever the page scale. "Reset"
  * re-applies the viewport meta (resets the zoom on iOS/Android); on desktop the
  * board stops eating pinches while the page is zoomed, so pinching out works,
  * and the pill says so if the reset could not be done by script.
@@ -90,10 +90,10 @@ export function PageZoomPill() {
         transform: `scale(${1 / vv.scale}) translate(-50%, 12px)`,
       }}
     >
-      <span>{hint ? 'Sayfa yakınlaştırılmış — iki parmakla uzaklaştır' : 'Sayfa yakınlaştırılmış'}</span>
+      <span>{hint ? 'Page is zoomed in — pinch out with two fingers' : 'Page is zoomed in'}</span>
       {!hint && (
         <button type="button" className="page-zoom-reset" onClick={reset}>
-          Sıfırla
+          Reset
         </button>
       )}
     </div>

@@ -15,8 +15,8 @@ export function WebView({
   url: rawUrl,
   title,
   onNavigate,
-  promptTitle = 'Bir web sayfası aç',
-  promptHint = 'Adresi yaz ya da yapıştır; sayfa bu kartın içinde açılır.',
+  promptTitle = 'Open a web page',
+  promptHint = 'Type or paste an address; the page opens inside this card.',
 }: {
   url: string;
   title: string;
@@ -54,8 +54,8 @@ export function WebView({
         <button
           type="button"
           className="v2-chrome-btn"
-          aria-label="Yenile"
-          title="Yenile"
+          aria-label="Reload"
+          title="Reload"
           disabled={mode !== 'frame'}
           onClick={() => setReloadKey((k) => k + 1)}
         >
@@ -67,8 +67,8 @@ export function WebView({
           href={url}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label="Yeni sekmede aç"
-          title="Yeni sekmede aç"
+          aria-label="Open in new tab"
+          title="Open in new tab"
         >
           <ExternalIcon />
         </a>
@@ -92,7 +92,7 @@ export function WebView({
         {mode === 'checking' && (
           <div className="v2-web-checking" role="status">
             <span className="v2-spinner" aria-hidden="true" />
-            <span>Sayfa hazırlanıyor…</span>
+            <span>Preparing page…</span>
           </div>
         )}
         {(mode === 'card' || mode === 'same-origin') && (
@@ -105,8 +105,8 @@ export function WebView({
               image={preview?.image}
               note={
                 mode === 'same-origin'
-                  ? 'Panonun kendi adresi güvenlik için kart içinde açılmaz.'
-                  : 'Bu site kendini başka sayfaların içinde göstermeye izin vermiyor.'
+                  ? "For security, the board's own address doesn't open inside a card."
+                  : "This site doesn't allow itself to be shown inside other pages."
               }
             />
           </div>
@@ -159,7 +159,7 @@ function AddressBar({ url, onNavigate }: { url: string; onNavigate: (url: string
         ref={ref}
         className="v2-address-input"
         value={focused ? draft : hostLabel(url)}
-        aria-label="Sayfa adresi"
+        aria-label="Page address"
         aria-invalid={bad || undefined}
         inputMode="url"
         autoComplete="off"

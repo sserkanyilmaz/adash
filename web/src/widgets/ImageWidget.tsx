@@ -47,10 +47,10 @@ export function ImageWidget({ widget, editing, actions }: WidgetProps<'image'>) 
       data-widget-id={widget.id}
     >
       {broken ? (
-        <div className="v2-image-broken" role="img" aria-label="Fotoğraf yüklenemedi">
+        <div className="v2-image-broken" role="img" aria-label="Photo failed to load">
           <PhotoIcon />
-          <span>Fotoğraf yüklenemedi</span>
-          <span className="v2-image-broken-src">{src.startsWith('/') ? 'yüklenen dosya' : hostLabel(src)}</span>
+          <span>Photo failed to load</span>
+          <span className="v2-image-broken-src">{src.startsWith('/') ? 'uploaded file' : hostLabel(src)}</span>
         </div>
       ) : (
         <>
@@ -61,7 +61,7 @@ export function ImageWidget({ widget, editing, actions }: WidgetProps<'image'>) 
             key={src}
             className="v2-image-img"
             src={src}
-            alt={caption || widget.title || 'Fotoğraf'}
+            alt={caption || widget.title || 'Photo'}
             draggable={false}
             decoding="async"
             loading="lazy"
@@ -78,8 +78,8 @@ export function ImageWidget({ widget, editing, actions }: WidgetProps<'image'>) 
             <EditableText
               className="v2-image-caption-text"
               value={caption}
-              placeholder="Açıklama ekle"
-              ariaLabel="Fotoğraf açıklaması"
+              placeholder="Add a caption"
+              ariaLabel="Photo caption"
               onCommit={(v) => setData({ caption: v.trim() === '' ? null : v.trim() })}
             />
           ) : (
@@ -90,12 +90,12 @@ export function ImageWidget({ widget, editing, actions }: WidgetProps<'image'>) 
 
       {editing && !broken && (
         <div className="v2-image-tools no-drag" onPointerDown={(e) => e.stopPropagation()}>
-          <div className="segmented v2-glass" role="radiogroup" aria-label="Sığdırma">
+          <div className="segmented v2-glass" role="radiogroup" aria-label="Fit">
             <button type="button" role="radio" aria-checked={fit === 'cover'} className={fit === 'cover' ? 'on' : ''} onClick={() => fit !== 'cover' && setData({ fit: 'cover' })}>
-              Doldur
+              Fill
             </button>
             <button type="button" role="radio" aria-checked={fit === 'contain'} className={fit === 'contain' ? 'on' : ''} onClick={() => fit !== 'contain' && setData({ fit: 'contain' })}>
-              Sığdır
+              Fit
             </button>
           </div>
         </div>
@@ -125,7 +125,7 @@ function ImageEmpty({ widgetId, raw, onSrc }: { widgetId: string; raw: string; o
   const upload = async (file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith('image/') && file.type !== '') {
-      setError('Yalnızca fotoğraf dosyaları (PNG, JPEG, WebP, GIF, AVIF).');
+      setError('Photo files only (PNG, JPEG, WebP, GIF, AVIF).');
       return;
     }
     setBusy(true);
@@ -133,10 +133,10 @@ function ImageEmpty({ widgetId, raw, onSrc }: { widgetId: string; raw: string; o
     try {
       const res = await uploadImage(file);
       const src = safeImageSrc(res.url);
-      if (!src) throw new Error('Sunucu geçersiz bir adres döndürdü');
+      if (!src) throw new Error('The server returned an invalid address');
       onSrc(src);
     } catch (e) {
-      if (live.current) setError(e instanceof Error ? e.message : 'Yüklenemedi');
+      if (live.current) setError(e instanceof Error ? e.message : 'Upload failed');
     } finally {
       if (live.current) setBusy(false);
     }
@@ -164,15 +164,15 @@ function ImageEmpty({ widgetId, raw, onSrc }: { widgetId: string; raw: string; o
     >
       <UrlPrompt
         icon={busy ? <span className="v2-spinner" /> : <PhotoIcon />}
-        title={busy ? 'Yükleniyor…' : 'Fotoğrafı buraya bırak'}
-        hint="ya da bir dosya seç, ya da fotoğraf adresini yapıştır"
+        title={busy ? 'Uploading…' : 'Drop a photo here'}
+        hint="or choose a file, or paste a photo address"
         initial={raw}
         invalid={raw.trim() !== ''}
-        placeholder="https://…/foto.jpg"
+        placeholder="https://…/photo.jpg"
         onSubmit={onSrc}
       >
         <button type="button" className="btn-text v2-image-pick" disabled={busy} onClick={() => fileRef.current?.click()}>
-          Dosya seç…
+          Choose file…
         </button>
         <input
           ref={fileRef}
@@ -197,8 +197,8 @@ function ImageEmpty({ widgetId, raw, onSrc }: { widgetId: string; raw: string; o
 /** Replace the photo by URL or with a new upload. */
 function ImageSettingsPanel({ widget, actions, onClose }: SettingsProps<'image'>) {
   return (
-    <div className="settings no-drag v2-image-settings" role="dialog" aria-label={`${widget.title} ayarları`} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div className="settings-title">Fotoğrafı değiştir</div>
+    <div className="settings no-drag v2-image-settings" role="dialog" aria-label={`${widget.title} settings`} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div className="settings-title">Change photo</div>
       <ImageEmpty
         widgetId={widget.id}
         raw=""
@@ -209,7 +209,7 @@ function ImageSettingsPanel({ widget, actions, onClose }: SettingsProps<'image'>
       />
       <div className="confirm-actions">
         <button type="button" className="btn-text" onClick={onClose}>
-          Vazgeç
+          Cancel
         </button>
       </div>
     </div>

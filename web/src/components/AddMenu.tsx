@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { WIDGET_GROUPS, WIDGET_TYPE_NAMES_TR, type WidgetType } from '../../../shared/types';
+import { WIDGET_GROUPS, WIDGET_TYPE_NAMES, type WidgetType } from '../../../shared/types';
 import { WIDGETS_BY_GROUP, WIDGET_REGISTRY } from '../widgets/registry';
 
 const GLYPHS: Record<WidgetType, ReactNode> = {
@@ -177,7 +177,7 @@ export function AddMenu({
         ref={ref}
         className={`add-menu ${closing ? 'is-closing' : ''}`}
         role="menu"
-        aria-label="Widget ekle"
+        aria-label="Add widget"
         style={pos ? { left: pos.left, top: pos.top } : { left: at.x, top: at.y, visibility: 'hidden' }}
         onPointerDown={(e) => {
           e.stopPropagation();
@@ -198,7 +198,7 @@ export function AddMenu({
               >
                 <TypeGlyph type={t} />
                 <span className="add-item-text">
-                  <span className="add-item-name">{WIDGET_TYPE_NAMES_TR[t]}</span>
+                  <span className="add-item-name">{WIDGET_TYPE_NAMES[t]}</span>
                   <span className="add-item-desc">{WIDGET_REGISTRY[t].description}</span>
                 </span>
               </button>

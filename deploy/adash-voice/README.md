@@ -27,10 +27,9 @@ are not logged, only lengths and timings.
 
 Default `large-v3-turbo`. On a GPU (`VOICE_DEVICE=cuda`, float16) a short command takes about
 0.5 s. If CUDA is missing or the GPU is full, the service falls back to CPU int8, which takes
-10-15 s per command. Smaller models are faster on CPU but noticeably worse on Turkish and on
-mixed Turkish/English sentences. `VOICE_PROMPT` primes the model with example sentences so
-English terms inside Turkish speech (widget, dashboard, todo) come out right; change it for
-another language.
+10-15 s per command. Smaller models are faster on CPU but noticeably worse on non-English and
+mixed-language sentences. `VOICE_PROMPT` primes the model with an example sentence so terms like
+widget, dashboard and todo come out right; set it to an example sentence in your language.
 
 ## Environment (`/etc/adash-voice.env`)
 
@@ -43,7 +42,7 @@ another language.
 | `VOICE_DEVICE` | `cuda` | `cuda` tries the GPU first; anything else = CPU |
 | `VOICE_COMPUTE` | `float16` | GPU compute type |
 | `VOICE_THREADS` | `10` | CPU threads for the CPU fallback |
-| `VOICE_PROMPT` | Turkish/English example | initial prompt for the model |
+| `VOICE_PROMPT` | short English example | initial prompt for the model (whisper `initial_prompt`). Set this to an example sentence in your language, e.g. a typical dashboard command. |
 | `VOICE_AGENT_URL` | empty | adash-agent endpoint, e.g. `http://192.0.2.20:4324/run`. Empty = transcripts are not delivered. |
 | `VOICE_AGENT_KEY` | empty | sent as `X-Agent-Key`; same value as `AGENT_KEY` in adash-agent |
 

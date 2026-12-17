@@ -40,14 +40,14 @@ export function ChartWidget({ widget, actions }: WidgetProps<'chart'>) {
               )}
               {total !== null && hover === null && !selected && (
                 <span className={`chart-change tone-${signOf(total) === 'pos' ? 'pos' : signOf(total) === 'neg' ? 'neg' : 'neutral'}`}>
-                  {' · Toplam '}
+                  {' · Total '}
                   {withUnit(fmtSigned(total), unit)}
                 </span>
               )}
             </span>
           </>
         ) : (
-          <span className="hint">Henüz veri yok</span>
+          <span className="hint">No data yet</span>
         )}
       </div>
       {items.length > 0 && (
@@ -58,7 +58,7 @@ export function ChartWidget({ widget, actions }: WidgetProps<'chart'>) {
           <EditableText
             className="chart-x"
             value={selected.x}
-            ariaLabel="Etiket"
+            ariaLabel="Label"
             onCommit={(v) => v.trim() && actions.patchItem(widget.id, selected.id, { x: v.trim() })}
           />
           <EditableText
@@ -67,7 +67,7 @@ export function ChartWidget({ widget, actions }: WidgetProps<'chart'>) {
             display={withUnit(fmtNumber(selected.y), unit)}
             inputMode="decimal"
             inputClassName="right"
-            ariaLabel="Değer"
+            ariaLabel="Value"
             onCommit={(v) => {
               const n = parseNumberInput(v);
               if (n !== null) actions.patchItem(widget.id, selected.id, { y: n });
@@ -91,7 +91,7 @@ export function ChartWidget({ widget, actions }: WidgetProps<'chart'>) {
           }}
         />
       ) : (
-        !selected && <AddButton label="Nokta ekle" onClick={() => setAdding(true)} />
+        !selected && <AddButton label="Add point" onClick={() => setAdding(true)} />
       )}
     </div>
   );
@@ -101,11 +101,11 @@ export function ChartWidget({ widget, actions }: WidgetProps<'chart'>) {
 export function ChartKindToggle({ widget, actions }: WidgetProps<'chart'>) {
   const kind = widget.config.kind === 'bar' ? 'bar' : 'line';
   return (
-    <div className="segmented no-drag" role="radiogroup" aria-label="Grafik türü">
+    <div className="segmented no-drag" role="radiogroup" aria-label="Chart type">
       {(
         [
-          ['line', 'Çizgi'],
-          ['bar', 'Sütun'],
+          ['line', 'Line'],
+          ['bar', 'Bar'],
         ] as const
       ).map(([k, name]) => (
         <button
@@ -135,20 +135,20 @@ function ChartAdder({ onSubmit, onCancel }: { onSubmit: (x: string, y: number) =
   return (
     <form className="adder no-drag" onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
       <div className="adder-line">
-        <input autoFocus className="field grow" placeholder="Etiket (ör. Pzt)" aria-label="Etiket" value={x} onChange={(e) => setX(e.target.value)} />
+        <input autoFocus className="field grow" placeholder="Label (e.g. Mon)" aria-label="Label" value={x} onChange={(e) => setX(e.target.value)} />
         <input
           className={`field amount ${y.trim() && n === null ? 'bad' : ''}`}
-          placeholder="Değer"
-          aria-label="Değer"
+          placeholder="Value"
+          aria-label="Value"
           inputMode="decimal"
           value={y}
           onChange={(e) => setY(e.target.value)}
         />
         <button type="button" className="btn-text" onClick={onCancel}>
-          Vazgeç
+          Cancel
         </button>
         <button type="submit" className="btn-pill" disabled={!ok}>
-          Ekle
+          Add
         </button>
       </div>
     </form>

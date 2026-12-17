@@ -104,7 +104,7 @@ describe('POST /api/uploads + GET /uploads/<name>', () => {
     const w = await a.app.request('/api/widgets', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: 'image', title: 'foto', data: { src: r.json.url } }),
+      body: JSON.stringify({ type: 'image', title: 'photo', data: { src: r.json.url } }),
     });
     expect((await w.json()).data.src).toBe(r.json.url);
   });

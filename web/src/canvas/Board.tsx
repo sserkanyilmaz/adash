@@ -25,7 +25,7 @@ import {
 } from 'react';
 import {
   DEFAULT_SIZES,
-  WIDGET_TYPE_NAMES_TR,
+  WIDGET_TYPE_NAMES,
   type CreateWidgetBody,
   type LayoutItemInput,
   type Widget,
@@ -108,7 +108,7 @@ interface BoardProps {
   ready: boolean;
   actions: Actions;
   setInteracting: (v: boolean) => void;
-  /** Delete with undo (the app shows the "Geri al" toast and delays the real DELETE). */
+  /** Delete with undo (the app shows the "Undo" toast and delays the real DELETE). */
   onDelete: (ids: string[]) => void;
   notify: (text: string) => void;
   onError: (msg: string, status: number) => void;
@@ -590,7 +590,7 @@ export const Board = memo(
     async (files: File[], center: Point) => {
       const imgs = files.filter((f) => isUploadableImage(f.type, f.name));
       if (imgs.length === 0) {
-        if (files.length) notify('Yalnızca fotoğraf eklenebilir (PNG, JPEG, WebP, GIF, AVIF)');
+        if (files.length) notify('Only photos can be added (PNG, JPEG, WebP, GIF, AVIF)');
         return;
       }
       const sizes = await Promise.all(
@@ -606,7 +606,7 @@ export const Board = memo(
         return spot;
       });
       const total = imgs.reduce((s, f) => s + f.size, 0);
-      if (imgs.length > 1 || total > 2 * 1024 * 1024) notify(`${imgs.length} fotoğraf yükleniyor…`);
+      if (imgs.length > 1 || total > 2 * 1024 * 1024) notify(`Uploading ${imgs.length} photo${imgs.length === 1 ? '' : 's'}…`);
       const made = await Promise.all(
         imgs.map(async (f, i) => {
           try {
@@ -645,7 +645,7 @@ export const Board = memo(
       setMenu(null);
       if (!m) return;
       const size = DEFAULT_SIZES[type];
-      await createSpec({ type, title: WIDGET_TYPE_NAMES_TR[type], data: {}, size: { ...size } }, m.world);
+      await createSpec({ type, title: WIDGET_TYPE_NAMES[type], data: {}, size: { ...size } }, m.world);
     },
     [createSpec],
   );
@@ -1381,24 +1381,24 @@ export const Board = memo(
             <div
               className="cv-toolbar cv-ui"
               role="toolbar"
-              aria-label="Seçim"
+              aria-label="Selection"
               style={{ left: selBounds.x + selBounds.w / 2, top: selBounds.y, zIndex: order.size + 10 }}
             >
-              {selected.size > 1 && <span className="cv-count">{selected.size} öğe</span>}
-              <ToolButton label="Öne getir" onClick={() => actions.saveLayout(bringToFront(selected, placed))}>
+              {selected.size > 1 && <span className="cv-count">{selected.size} items</span>}
+              <ToolButton label="Bring to front" onClick={() => actions.saveLayout(bringToFront(selected, placed))}>
                 <path d="M4 9.5l4-4 4 4M8 5.5V14M3 2.5h10" />
               </ToolButton>
-              <ToolButton label="Arkaya gönder" onClick={() => actions.saveLayout(sendToBack(selected, placed))}>
+              <ToolButton label="Send to back" onClick={() => actions.saveLayout(sendToBack(selected, placed))}>
                 <path d="M4 6.5l4 4 4-4M8 10.5V2M3 13.5h10" />
               </ToolButton>
               {singleHasSettings && single && (
-                <ToolButton label="Ayarlar" onClick={() => setSettingsFor(settingsFor === single.id ? null : single.id)}>
+                <ToolButton label="Settings" onClick={() => setSettingsFor(settingsFor === single.id ? null : single.id)}>
                   <path d="M2.5 5h11M2.5 11h11" />
                   <circle cx="6" cy="5" r="1.8" />
                   <circle cx="10" cy="11" r="1.8" />
                 </ToolButton>
               )}
-              <ToolButton label="Sil" danger onClick={() => deleteAnimated([...selected])}>
+              <ToolButton label="Delete" danger onClick={() => deleteAnimated([...selected])}>
                 <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" />
               </ToolButton>
             </div>
@@ -1414,17 +1414,17 @@ export const Board = memo(
                 <span />
                 <span />
               </div>
-              <h2>Pano boş, sınır yok</h2>
+              <h2>Empty board, no limits</h2>
               <ul className="empty-hints">
-                <li>Bir fotoğrafı sürükleyip bırak</li>
-                <li>Bir bağlantı ya da metin yapıştır (⌘V)</li>
-                <li>Boş bir yere çift tıkla</li>
+                <li>Drag and drop a photo</li>
+                <li>Paste a link or text (⌘V)</li>
+                <li>Double-click an empty spot</li>
               </ul>
-              <p>ya da bir ajana terminalden ekletebilirsin:</p>
+              <p>or have an agent add it from the terminal:</p>
               <pre className="cli-block">
-                {`adash img ~/Desktop/foto.jpg
-adash sticky "Yarın: BTC kapanışına bak"
-adash new log "Günlük Kârlar" --id karlar`}
+                {`adash img ~/Desktop/photo.jpg
+adash sticky "Tomorrow: check the BTC close"
+adash new log "Daily Profits" --id profits`}
               </pre>
               <button
                 type="button"
@@ -1434,7 +1434,7 @@ adash new log "Günlük Kârlar" --id karlar`}
                   openMenu({ x: c.x - 150, y: c.y - 120 }, worldAt(c));
                 }}
               >
-                Widget ekle
+                Add widget
               </button>
             </div>
           </div>

@@ -24,12 +24,12 @@ export function TableWidget({ widget, editing, actions }: WidgetProps<'table'>) 
   if (columns.length === 0) {
     return (
       <div className="table-setup">
-        <div className="hint">Önce sütunları yaz (virgülle ayır)</div>
+        <div className="hint">Type the columns first (comma-separated)</div>
         <EditableText
           className="setup-field"
           value=""
-          placeholder="ör. Varlık, Adet, Fiyat"
-          ariaLabel="Sütunlar"
+          placeholder="e.g. Asset, Qty, Price"
+          ariaLabel="Columns"
           onCommit={(v) => {
             const cols = parseColumns(v);
             if (cols.length) actions.patchWidget(widget.id, { config: { columns: cols } });
@@ -85,7 +85,7 @@ export function TableWidget({ widget, editing, actions }: WidgetProps<'table'>) 
             ))}
           </tbody>
         </table>
-        {items.length === 0 && !adding && <div className="hint pad">Henüz satır yok</div>}
+        {items.length === 0 && !adding && <div className="hint pad">No rows yet</div>}
       </div>
       {adding ? (
         <TableAdder
@@ -97,7 +97,7 @@ export function TableWidget({ widget, editing, actions }: WidgetProps<'table'>) 
           }}
         />
       ) : (
-        <AddButton label="Satır ekle" onClick={() => setAdding(true)} />
+        <AddButton label="Add row" onClick={() => setAdding(true)} />
       )}
     </div>
   );
@@ -141,10 +141,10 @@ function TableAdder({
       </div>
       <div className="adder-actions">
         <button type="button" className="btn-text" onClick={onCancel}>
-          Vazgeç
+          Cancel
         </button>
         <button type="submit" className="btn-pill" disabled={!filled}>
-          Ekle
+          Add
         </button>
       </div>
     </form>

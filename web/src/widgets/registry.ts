@@ -10,7 +10,7 @@ import {
   WIDGET_GROUPS,
   WIDGET_GROUP_OF,
   WIDGET_TYPES,
-  WIDGET_TYPE_NAMES_TR,
+  WIDGET_TYPE_NAMES,
   isRowWidgetType,
   type Widget,
   type WidgetGroup,
@@ -40,7 +40,7 @@ export interface WidgetMeta<T extends WidgetType = WidgetType> {
   settings: ComponentType<SettingsProps<T>> | null;
   nameTr: string;
   group: WidgetGroup;
-  /** Short Turkish description for the add menu. */
+  /** Short description for the add menu. */
   description: string;
   rowBased: boolean;
   /** Drag by the whole body (unless editing text) instead of only the header strip. */
@@ -60,22 +60,22 @@ const v1Settings = <T extends WidgetType>(t: T): ComponentType<SettingsProps<T>>
 const flags = { dragByBody: false, hasIframe: false, noChrome: false };
 
 const INPUT: { readonly [K in WidgetType]: MetaInput<K> } = {
-  log: { component: LogWidget, settings: v1Settings('log'), description: 'Tarihli satırlar, işaretli tutarlar, toplam', ...flags },
-  stat: { component: StatWidget, settings: v1Settings('stat'), description: 'Tek büyük sayı, değişimiyle', ...flags },
-  chart: { component: ChartWidget, settings: v1Settings('chart'), description: 'Çizgi ya da sütun grafik', ...flags },
-  note: { component: NoteWidget, settings: v1Settings('note'), description: 'Kısa metin, basit markdown', ...flags },
-  table: { component: TableWidget, settings: v1Settings('table'), description: 'Sütunlu satırlar', ...flags },
+  log: { component: LogWidget, settings: v1Settings('log'), description: 'Dated rows, signed amounts, total', ...flags },
+  stat: { component: StatWidget, settings: v1Settings('stat'), description: 'One big number, with its change', ...flags },
+  chart: { component: ChartWidget, settings: v1Settings('chart'), description: 'Line or bar chart', ...flags },
+  note: { component: NoteWidget, settings: v1Settings('note'), description: 'Short text, simple markdown', ...flags },
+  table: { component: TableWidget, settings: v1Settings('table'), description: 'Rows with columns', ...flags },
   custom: {
     component: CustomWidget,
     settings: v1Settings('custom'),
-    description: 'Ajanın yazdığı serbest HTML',
+    description: 'Free-form HTML written by the agent',
     ...flags,
     hasIframe: true,
   },
   image: {
     component: ImageWidget,
     settings: ImageSettings,
-    description: 'Fotoğraf yükle, sürükle ya da yapıştır',
+    description: 'Upload, drag or paste a photo',
     dragByBody: true,
     hasIframe: false,
     noChrome: true,
@@ -83,23 +83,23 @@ const INPUT: { readonly [K in WidgetType]: MetaInput<K> } = {
   embed: {
     component: EmbedWidget,
     settings: EmbedSettings,
-    description: 'YouTube videosu ya da Spotify',
+    description: 'YouTube video or Spotify',
     ...flags,
     hasIframe: true,
   },
   web: {
     component: WebWidget,
     settings: WebSettings,
-    description: 'Küçük tarayıcı: bir sayfayı panoda aç',
+    description: 'Small browser: open a page on the board',
     ...flags,
     hasIframe: true,
   },
-  link: { component: LinkWidget, settings: LinkSettings, description: 'Önizlemeli bağlantı kartı', ...flags },
-  todo: { component: TodoWidget, settings: TodoSettings, description: 'İşaretlenebilir yapılacaklar listesi', ...flags },
+  link: { component: LinkWidget, settings: LinkSettings, description: 'Link card with preview', ...flags },
+  todo: { component: TodoWidget, settings: TodoSettings, description: 'Checkable to-do list', ...flags },
   sticky: {
     component: StickyWidget,
     settings: StickySettings,
-    description: 'Renkli kâğıt not',
+    description: 'Colored paper note',
     dragByBody: true,
     hasIframe: false,
     noChrome: true,
@@ -107,7 +107,7 @@ const INPUT: { readonly [K in WidgetType]: MetaInput<K> } = {
   frame: {
     component: FrameWidget,
     settings: FrameSettings,
-    description: 'Widgetları gruplayan başlıklı alan',
+    description: 'Titled area that groups widgets',
     dragByBody: true,
     hasIframe: false,
     noChrome: true,
@@ -117,7 +117,7 @@ const INPUT: { readonly [K in WidgetType]: MetaInput<K> } = {
 export const WIDGET_REGISTRY = Object.fromEntries(
   WIDGET_TYPES.map((t) => [
     t,
-    { ...INPUT[t], type: t, nameTr: WIDGET_TYPE_NAMES_TR[t], group: WIDGET_GROUP_OF[t], rowBased: isRowWidgetType(t) },
+    { ...INPUT[t], type: t, nameTr: WIDGET_TYPE_NAMES[t], group: WIDGET_GROUP_OF[t], rowBased: isRowWidgetType(t) },
   ]),
 ) as unknown as { readonly [K in WidgetType]: WidgetMeta<K> };
 

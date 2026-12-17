@@ -53,7 +53,7 @@ export function BoardSwitcher({ boards, current, onSelect, onCreate, onRename, o
 
   return (
     <div className="board-switch" ref={rootRef}>
-      <div className="board-tabs" ref={tabsRef} role="tablist" aria-label="Panolar">
+      <div className="board-tabs" ref={tabsRef} role="tablist" aria-label="Boards">
         {boards.map((b) => {
           const active = b.id === current;
           return (
@@ -63,7 +63,7 @@ export function BoardSwitcher({ boards, current, onSelect, onCreate, onRename, o
               role="tab"
               aria-selected={active}
               className={`board-tab ${active ? 'is-active' : ''}`}
-              title={active ? 'Yeniden adlandır / sil' : b.name}
+              title={active ? 'Rename / delete' : b.name}
               onClick={() => {
                 if (!active) {
                   setPop(null);
@@ -83,8 +83,8 @@ export function BoardSwitcher({ boards, current, onSelect, onCreate, onRename, o
         <button
           type="button"
           className="board-tab board-add"
-          aria-label="Yeni pano"
-          title="Yeni pano"
+          aria-label="New board"
+          title="New board"
           onClick={() => setPop(pop?.mode === 'new' ? null : { mode: 'new' })}
         >
           <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
@@ -156,14 +156,14 @@ function BoardPop({
           className="field"
           value={name}
           maxLength={BOARD_NAME_MAX}
-          placeholder={board ? 'Pano adı' : 'Yeni pano adı (Okul, Aile...)'}
-          aria-label="Pano adı"
+          placeholder={board ? 'Board name' : 'New board name (School, Family...)'}
+          aria-label="Board name"
           onChange={(e) => setName(e.target.value)}
           onFocus={(e) => e.currentTarget.select()}
           autoComplete="off"
         />
         <button type="submit" className="btn-pill" disabled={!trimmed || busy}>
-          {board ? 'Kaydet' : 'Ekle'}
+          {board ? 'Save' : 'Add'}
         </button>
       </div>
       {board && canDelete && (
@@ -174,10 +174,10 @@ function BoardPop({
           onClick={() => (confirm ? void run(onDelete) : setConfirm(true))}
         >
           {!confirm
-            ? 'Panoyu sil'
+            ? 'Delete board'
             : board.widgets > 0
-              ? `${board.widgets} widget ile birlikte sil (geri alınamaz)`
-              : 'Evet, sil'}
+              ? `Delete with ${board.widgets} widget${board.widgets === 1 ? '' : 's'} (can't be undone)`
+              : 'Yes, delete'}
         </button>
       )}
     </form>

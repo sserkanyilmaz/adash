@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { TR_MONTHS } from '../../shared/types';
+import { MONTHS_SHORT } from '../../shared/types';
 import { adoptTokenFromUrl, getToken, setToken } from './api';
 import { useDashboard, type LoadState } from './useDashboard';
 import { useBoards } from './useBoards';
@@ -10,7 +10,7 @@ import { usePresence } from './components/usePresence';
 import { VoiceButton, type ToastOptions } from './components/VoiceButton';
 import { UndoDeleteContext } from './undoDelete';
 
-const DAYS = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 /** How long a delete can be undone before the DELETE request is sent. */
 const UNDO_MS = 5000;
 /** Toasts longer than this wrap, so they get a rounded box instead of a pill. */
@@ -54,7 +54,7 @@ export function App() {
   const onError = useCallback((msg: string, status: number) => {
     if (status === 401) {
       setAskToken(true);
-      setToast({ id: Date.now(), text: getToken() ? 'Anahtar geçersiz' : 'Bu işlem için anahtar gerekli', ms: 4200 });
+      setToast({ id: Date.now(), text: getToken() ? 'Invalid key' : 'This action needs a key', ms: 4200 });
       return;
     }
     setToast({ id: Date.now(), text: msg, ms: 4200 });
@@ -96,13 +96,13 @@ export function App() {
           />
         )
       )}
-      {boards.load === 'loading' && <div className="loading" aria-label="Yükleniyor" />}
+      {boards.load === 'loading' && <div className="loading" aria-label="Loading" />}
 
       <header className="topbar cv-ui">
         <div className="topbar-date">
           <div className="weekday">{DAYS[today.getDay()]}</div>
           <h1>
-            {today.getDate()} {TR_MONTHS[today.getMonth()]}
+            {MONTHS_SHORT[today.getMonth()]} {today.getDate()}
           </h1>
         </div>
         {boards.current && (
@@ -118,16 +118,16 @@ export function App() {
         )}
         <div className="topbar-actions">
           {!live && load !== 'loading' && (
-            <span className="offline" title="Canlı bağlantı yok; yeniden bağlanılıyor">
-              Çevrimdışı
+            <span className="offline" title="No live connection; reconnecting">
+              Offline
             </span>
           )}
           <VoiceButton onToast={showToast} onError={onError} titleOf={(id) => view.current?.titleOf(id)} />
           <button
             type="button"
             className="btn-material round"
-            aria-label="Widget ekle"
-            title="Widget ekle"
+            aria-label="Add widget"
+            title="Add widget"
             disabled={load !== 'ready'}
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect();
@@ -148,7 +148,7 @@ export function App() {
           onSave={(t) => {
             setToken(t);
             setAskToken(false);
-            notify('Anahtar kaydedildi; işlemi tekrar dene');
+            notify('Key saved; try again');
           }}
         />
       )}
@@ -173,11 +173,11 @@ function ServerDown({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="empty">
       <div className="empty-card">
-        <h2>Sunucuya ulaşılamadı</h2>
-        <p>adash sunucusu çalışıyor mu? Başlatmak için:</p>
+        <h2>Can't reach the server</h2>
+        <p>Is the adash server running? To start it:</p>
         <pre className="cli-block">pnpm dev:server</pre>
         <button type="button" className="btn-pill" onClick={onRetry}>
-          Tekrar dene
+          Try again
         </button>
       </div>
     </div>
@@ -209,7 +209,7 @@ const BoardView = forwardRef<BoardViewHandle, BoardViewProps>(function BoardView
     onStatus({ load, live });
   }, [load, live, onStatus]);
 
-  // Deletes are hidden at once and sent after UNDO_MS unless "Geri al" is pressed.
+  // Deletes are hidden at once and sent after UNDO_MS unless "Undo" is pressed.
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const pending = useRef<PendingDelete | null>(null);
   const actionsRef = useRef(actions);
@@ -250,8 +250,8 @@ const BoardView = forwardRef<BoardViewHandle, BoardViewProps>(function BoardView
         });
         clearToast();
       };
-      showToast(ids.length === 1 ? 'Widget silindi' : `${ids.length} widget silindi`, {
-        action: { label: 'Geri al', run: undo },
+      showToast(ids.length === 1 ? 'Widget deleted' : `${ids.length} widgets deleted`, {
+        action: { label: 'Undo', run: undo },
         ms: UNDO_MS,
       });
     },
@@ -270,7 +270,7 @@ const BoardView = forwardRef<BoardViewHandle, BoardViewProps>(function BoardView
       window.removeEventListener('pagehide', commitPending);
       if (pending.current) {
         commitPending();
-        clearToast(); // its "Geri al" has nothing left to undo
+        clearToast(); // its "Undo" has nothing left to undo
       }
     };
   }, [commitPending, clearToast]);
@@ -309,7 +309,7 @@ const BoardView = forwardRef<BoardViewHandle, BoardViewProps>(function BoardView
           />
         </UndoDeleteContext.Provider>
       )}
-      {load === 'loading' && <div className="loading" aria-label="Yükleniyor" />}
+      {load === 'loading' && <div className="loading" aria-label="Loading" />}
     </>
   );
 });
@@ -331,7 +331,7 @@ function TokenSheet({
         className="sheet small"
         role="dialog"
         aria-modal="true"
-        aria-label="Erişim anahtarı"
+        aria-label="Access key"
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault();
@@ -340,25 +340,25 @@ function TokenSheet({
         onKeyDown={(e) => e.key === 'Escape' && onClose()}
       >
         <div className="sheet-head">
-          <h2>Erişim anahtarı</h2>
+          <h2>Access key</h2>
           <button type="button" className="btn-text" onClick={onClose}>
-            Kapat
+            Close
           </button>
         </div>
         <p className="sheet-note">
-          Sunucu <code>ADASH_TOKEN</code> ile korunuyor. Değişiklik yapmak için anahtarı gir; bu tarayıcıda saklanır.
+          The server is protected by <code>ADASH_TOKEN</code>. Enter the key to make changes; it is stored in this browser.
         </p>
         <input
           autoFocus
           className="field"
           type="password"
           value={value}
-          placeholder="Anahtar"
+          placeholder="Key"
           onChange={(e) => setValue(e.target.value)}
           autoComplete="off"
         />
         <button type="submit" className="btn-pill wide" disabled={!value.trim()}>
-          Kaydet
+          Save
         </button>
       </form>
     </div>

@@ -213,7 +213,7 @@ export function LineChart({ points, selectedId, onSelect, onHover }: ChartProps)
         width={width}
         height={height}
         role="img"
-        aria-label="Çizgi grafik"
+        aria-label="Line chart"
         onPointerMove={move}
         onPointerLeave={leave}
         onPointerUp={up}
@@ -280,7 +280,7 @@ export function BarChart({ points, selectedId, onSelect, onHover }: ChartProps) 
         width={width}
         height={height}
         role="img"
-        aria-label="Sütun grafik"
+        aria-label="Bar chart"
         onPointerMove={move}
         onPointerLeave={leave}
         onPointerUp={up}

@@ -26,7 +26,7 @@ function hostOf(url: string): string {
   }
 }
 
-/** File-ish name from a URL path ("/a/b/kedi.jpg" -> "kedi"), or null. */
+/** File-ish name from a URL path ("/a/b/cat.jpg" -> "cat"), or null. */
 function nameFromPath(url: string): string | null {
   try {
     const last = decodeURIComponent(new URL(url).pathname.split('/').filter(Boolean).pop() ?? '');
@@ -55,13 +55,13 @@ export function classifyText(raw: string): NewWidgetSpec | null {
       };
     }
     if (kind === 'image') {
-      return { type: 'image', title: nameFromPath(url) ?? 'Fotoğraf', data: { src: url }, size: { ...DEFAULT_SIZES.image } };
+      return { type: 'image', title: nameFromPath(url) ?? 'Photo', data: { src: url }, size: { ...DEFAULT_SIZES.image } };
     }
     return { type: 'link', title: hostOf(url).slice(0, TITLE_MAX), data: { url }, size: { ...DEFAULT_SIZES.link } };
   }
   return {
     type: 'sticky',
-    title: 'Not',
+    title: 'Note',
     data: { text: text.slice(0, STICKY_PASTE_MAX) },
     size: { ...DEFAULT_SIZES.sticky },
   };
@@ -82,11 +82,11 @@ export function droppedUrl(uriList: string, plain: string): string | null {
   return !/\s/.test(p) && safeHttpUrl(p) ? (safeHttpUrl(p) as string) : null;
 }
 
-/** Title for an uploaded photo: the file name without extension, or "Fotoğraf". */
+/** Title for an uploaded photo: the file name without extension, or "Photo". */
 export function titleFromFileName(name: string | undefined): string {
   const base = (name ?? '').replace(/\.[a-z0-9]{2,5}$/i, '').trim();
   // Clipboard screenshots arrive as "image.png": not a useful title.
-  if (!base || base.toLowerCase() === 'image') return 'Fotoğraf';
+  if (!base || base.toLowerCase() === 'image') return 'Photo';
   return base.slice(0, TITLE_MAX);
 }
 

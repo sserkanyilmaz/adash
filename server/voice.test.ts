@@ -72,13 +72,13 @@ describe('voice', () => {
   });
 
   it('forwards bytes, content type and key, and returns the transcript', async () => {
-    const f = fakeFetch(() => ok({ text: 'ışıkları kapat', delivered: true }));
+    const f = fakeFetch(() => ok({ text: 'turn off the lights', delivered: true }));
     const a = make({ voice: { url: VOICE_URL, key: VOICE_KEY, fetch: f.fn } });
     expect(await (await a.app.request('/api/voice')).json()).toEqual({ enabled: true, httpsUrl: null });
 
     const r = await post(a, audio, 'audio/webm;codecs=opus');
     expect(r.status).toBe(200);
-    expect(r.json).toEqual({ text: 'ışıkları kapat', delivered: true });
+    expect(r.json).toEqual({ text: 'turn off the lights', delivered: true });
     expect(f.calls).toHaveLength(1);
     const c = f.calls[0];
     expect(c.url).toBe(VOICE_URL);
@@ -91,22 +91,22 @@ describe('voice', () => {
   it('passes the open board (?board=) to the voice service; unknown boards are dropped', async () => {
     const f = fakeFetch(() => ok({ text: 'x', delivered: true }));
     const a = make({ voice: { url: VOICE_URL, fetch: f.fn } });
-    await a.app.request('/api/boards', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Okul İşleri', id: 'okul' }) });
+    await a.app.request('/api/boards', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Café Notes', id: 'notes' }) });
     const send = (q: string) => a.app.request('/api/voice' + q, { method: 'POST', headers: { 'Content-Type': 'audio/webm' }, body: audio });
-    await send('?board=okul');
-    await send('?board=yok');
+    await send('?board=notes');
+    await send('?board=missing');
     await send('');
-    expect(f.calls.map((c) => c.headers.get('x-adash-board'))).toEqual(['okul', null, null]);
-    expect(decodeURIComponent(f.calls[0].headers.get('x-adash-board-name')!)).toBe('Okul İşleri');
+    expect(f.calls.map((c) => c.headers.get('x-adash-board'))).toEqual(['notes', null, null]);
+    expect(decodeURIComponent(f.calls[0].headers.get('x-adash-board-name')!)).toBe('Café Notes');
   });
 
   it('omits X-Voice-Key without a key and passes delivered:false + error through', async () => {
-    const f = fakeFetch(() => ok({ text: 'merhaba', delivered: false, error: 'bot offline' }));
+    const f = fakeFetch(() => ok({ text: 'hello', delivered: false, error: 'bot offline' }));
     const a = make({ voice: { url: VOICE_URL, fetch: f.fn } });
     for (const t of ['audio/ogg', 'audio/mp4', 'audio/wav', 'audio/mpeg']) {
       const r = await post(a, audio, t);
       expect(r.status).toBe(200);
-      expect(r.json).toEqual({ text: 'merhaba', delivered: false, error: 'bot offline' });
+      expect(r.json).toEqual({ text: 'hello', delivered: false, error: 'bot offline' });
     }
     expect(f.calls.every((c) => !c.headers.has('x-voice-key'))).toBe(true);
   });
@@ -188,9 +188,9 @@ describe('typed message', () => {
   it('forwards JSON {text} trimmed, and rejects empty or oversized text', async () => {
     const f = fakeFetch((seen) => ok({ text: JSON.parse(new TextDecoder().decode(seen.body)).text, delivered: true }));
     const a = make({ voice: { url: VOICE_URL, key: VOICE_KEY, fetch: f.fn } });
-    const p = await post(a, JSON.stringify({ text: '  panoya not ekle  ' }), 'application/json');
+    const p = await post(a, JSON.stringify({ text: '  add a note to the board  ' }), 'application/json');
     expect(p.status).toBe(200);
-    expect(p.json).toEqual({ text: 'panoya not ekle', delivered: true });
+    expect(p.json).toEqual({ text: 'add a note to the board', delivered: true });
     expect(f.calls[0].headers.get('content-type')).toBe('application/json');
     expect(f.calls[0].headers.get('x-voice-key')).toBe(VOICE_KEY);
     expect((await post(a, JSON.stringify({ text: '   ' }), 'application/json')).status).toBe(400);
@@ -249,10 +249,10 @@ describe('agent progress', () => {
   });
 
   it('passes the run id from the voice service through', async () => {
-    const f = fakeFetch(() => ok({ text: 'merhaba', delivered: true, run: 'abc_123' }));
+    const f = fakeFetch(() => ok({ text: 'hello', delivered: true, run: 'abc_123' }));
     const a = make({ voice: { url: VOICE_URL, fetch: f.fn } });
-    const r = await post(a, JSON.stringify({ text: 'merhaba' }), 'application/json');
-    expect(r.json).toEqual({ text: 'merhaba', delivered: true, run: 'abc_123' });
+    const r = await post(a, JSON.stringify({ text: 'hello' }), 'application/json');
+    expect(r.json).toEqual({ text: 'hello', delivered: true, run: 'abc_123' });
     const f2 = fakeFetch(() => ok({ text: 'x', delivered: true, run: 'no good!' }));
     const b = make({ voice: { url: VOICE_URL, fetch: f2.fn } });
     expect((await post(b, JSON.stringify({ text: 'x' }), 'application/json')).json).toEqual({ text: 'x', delivered: true });

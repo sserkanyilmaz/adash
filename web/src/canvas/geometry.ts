@@ -49,7 +49,7 @@ export const DEFAULT_VIEWPORT: Viewport = { x: 64, y: 96, zoom: 1 };
 // ---------------------------------------------------------------------------
 
 /**
- * Lowest zoom "Tümünü sığdır" may use. Below ZOOM_MIN so a wide board still
+ * Lowest zoom "Fit all" may use. Below ZOOM_MIN so a wide board still
  * fits on a phone; manual zooming never goes lower than ZOOM_MIN (or the
  * current zoom, when a fit already went below it).
  */

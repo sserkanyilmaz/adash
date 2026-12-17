@@ -31,10 +31,11 @@ MODEL_NAME = os.environ.get("VOICE_MODEL", "large-v3-turbo")
 AGENT_URL = os.environ.get("VOICE_AGENT_URL", "")
 AGENT_KEY = os.environ.get("VOICE_AGENT_KEY", "")
 MAX_BODY = 10 * 1024 * 1024
-# Example of mixed Turkish/English: primes the model to keep English terms inside Turkish sentences.
+# Whisper initial prompt: an example sentence in the speaker's language that primes vocabulary
+# (widget, dashboard, todo). Owners set their own via VOICE_PROMPT.
 PROMPT = os.environ.get(
     "VOICE_PROMPT",
-    "Panoya bir timer koy. Dashboard'a website widget ekle, Hacker News olsun. Todo listesine yeni madde yaz, sticky note bırak, countdown sayacı kur.",
+    "Add a timer to the board. Put a web widget with Hacker News on the dashboard, add a todo item and a sticky note.",
 )
 
 DEVICE = os.environ.get("VOICE_DEVICE", "cuda")
@@ -68,7 +69,7 @@ def board_of(headers) -> dict | None:
     if not bid or len(bid) > 64 or not all(c.isascii() and (c.isalnum() or c == "-") for c in bid):
         return None
     name = urllib.parse.unquote(headers.get("X-Adash-Board-Name") or "").strip()[:80]
-    return {"id": bid, "ad": name or bid}
+    return {"id": bid, "name": name or bid}
 
 
 def deliver(text: str, lang: str, typed: bool = False, board: dict | None = None) -> str:
@@ -76,7 +77,7 @@ def deliver(text: str, lang: str, typed: bool = False, board: dict | None = None
     if not AGENT_URL:
         raise RuntimeError("VOICE_AGENT_URL is not set")
     body = json.dumps(
-        {"text": text, "typed": typed, "lang": lang, **({"board": {"id": board["id"], "name": board["ad"]}} if board else {})},
+        {"text": text, "typed": typed, "lang": lang, **({"board": {"id": board["id"], "name": board["name"]}} if board else {})},
         ensure_ascii=False,
     ).encode()
     req = urllib.request.Request(
@@ -126,7 +127,7 @@ class Handler(BaseHTTPRequestHandler):
                 run = deliver(text, "", typed=True, board=board_of(self.headers))
             except Exception as exc:
                 print(f"deliver failed: {type(exc).__name__} chars={len(text)} typed", flush=True)
-                return self.reply(200, {"text": text, "delivered": False, "error": "Ajana ulaşılamadı"})
+                return self.reply(200, {"text": text, "delivered": False, "error": "Could not reach the agent"})
             print(f"ok typed chars={len(text)} run={run}", flush=True)
             return self.reply(200, {"text": text, "delivered": True, **({"run": run} if run else {})})
         t0 = time.monotonic()
@@ -143,7 +144,7 @@ class Handler(BaseHTTPRequestHandler):
             run = deliver(text, lang, board=board_of(self.headers))
         except Exception as exc:
             print(f"deliver failed: {type(exc).__name__} chars={len(text)} stt={took:.1f}s", flush=True)
-            return self.reply(200, {"text": text, "delivered": False, "error": "Ajana ulaşılamadı"})
+            return self.reply(200, {"text": text, "delivered": False, "error": "Could not reach the agent"})
         print(f"ok lang={lang} chars={len(text)} bytes={length} stt={took:.1f}s run={run}", flush=True)
         self.reply(200, {"text": text, "delivered": True, **({"run": run} if run else {})})
 

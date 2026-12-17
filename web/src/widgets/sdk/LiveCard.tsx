@@ -34,7 +34,7 @@ export function LiveCard({ widget, dark, editing }: { widget: Widget<'custom'>; 
   const js = typeof widget.data.js === 'string' ? widget.data.js : '';
 
   useEffect(() => {
-    // adash.remove goes through the board's undo-aware delete ("Geri al" toast, DELETE after the undo window).
+    // adash.remove goes through the board's undo-aware delete ("Undo" toast, DELETE after the undo window).
     const bridgeApi: BridgeApi = {
       ...api,
       async remove(id, beforeSend) {
@@ -55,7 +55,7 @@ export function LiveCard({ widget, dark, editing }: { widget: Widget<'custom'>; 
       onLog: (l) => setLines((p) => pushLine(p, l)),
       onError: (e) => {
         setError(e);
-        setLines((p) => pushLine(p, { level: 'error', text: e.line ? `${e.message} (satır ${e.line})` : e.message, at: e.at }));
+        setLines((p) => pushLine(p, { level: 'error', text: e.line ? `${e.message} (line ${e.line})` : e.message, at: e.at }));
       },
     });
     b.setServerState(stateRef.current);
@@ -106,7 +106,7 @@ export function LiveCard({ widget, dark, editing }: { widget: Widget<'custom'>; 
     bridge.current?.reset();
     setError(null);
     setBadgeOpen(false);
-    setLines((p) => pushLine(p, { level: 'info', text: '— yeni kod yüklendi —', at: Date.now() }));
+    setLines((p) => pushLine(p, { level: 'info', text: '— new code loaded —', at: Date.now() }));
   }, [srcdoc]);
 
   useEffect(() => {
@@ -141,7 +141,7 @@ export function LiveCard({ widget, dark, editing }: { widget: Widget<'custom'>; 
           {badgeOpen ? (
             <div className="sdk-badge-panel">
               <div className="sdk-badge-msg">{error.message}</div>
-              {error.line !== undefined && <div className="sdk-badge-line">js satır {error.line}</div>}
+              {error.line !== undefined && <div className="sdk-badge-line">js line {error.line}</div>}
               <div className="sdk-badge-actions">
                 <button
                   type="button"
@@ -151,42 +151,42 @@ export function LiveCard({ widget, dark, editing }: { widget: Widget<'custom'>; 
                     setBadgeOpen(false);
                   }}
                 >
-                  Konsol
+                  Console
                 </button>
                 <button type="button" className="btn-text" onClick={() => setError(null)}>
-                  Kapat
+                  Close
                 </button>
               </div>
             </div>
           ) : (
             <button type="button" className="sdk-badge-pill" onClick={() => setBadgeOpen(true)} title={error.message}>
               <span className="sdk-badge-dot" aria-hidden="true">!</span>
-              Hata
+              Error
             </button>
           )}
         </div>
       )}
       {editing && !drawer && (
-        <button type="button" className="sdk-console-btn" onClick={() => setDrawer(true)} aria-label="Konsolu aç">
-          Konsol{lines.length ? ` · ${lines.length}` : ''}
+        <button type="button" className="sdk-console-btn" onClick={() => setDrawer(true)} aria-label="Open console">
+          Console{lines.length ? ` · ${lines.length}` : ''}
         </button>
       )}
       {drawer && (
-        <div className="sdk-drawer" role="log" aria-label={`${widget.title} konsolu`}>
+        <div className="sdk-drawer" role="log" aria-label={`${widget.title} console`}>
           <div className="sdk-drawer-head">
-            <span>Konsol</span>
+            <span>Console</span>
             <span className="sdk-drawer-actions">
               <button type="button" className="btn-text" onClick={() => setLines([])}>
-                Temizle
+                Clear
               </button>
               <button type="button" className="btn-text" onClick={() => setDrawer(false)}>
-                Kapat
+                Close
               </button>
             </span>
           </div>
           <div className="sdk-drawer-lines">
             {lines.length === 0 ? (
-              <div className="sdk-line muted">Henüz satır yok. Kart içinde adash.log(...) ya da console.log(...)</div>
+              <div className="sdk-line muted">No lines yet. Use adash.log(...) or console.log(...) inside the card</div>
             ) : (
               lines.map((l, i) => (
                 <div key={`${l.at}-${i}`} className={`sdk-line ${l.level}`}>

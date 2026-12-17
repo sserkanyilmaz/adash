@@ -39,20 +39,20 @@ function makeV1Db(path: string) {
   );
   // Insertion (rowid) order deliberately differs from id and y,x order.
   ins.run(
-    'karlar',
+    'profits',
     'log',
-    'Günlük Kârlar',
+    'Daily Profits',
     4,
     2,
     4,
     4,
     JSON.stringify({ unit: '$', showTotal: true, showChart: true }),
-    JSON.stringify({ items: [{ id: 'aaaa1111', date: '12 Kasım', label: 'LP', amount: -150 }, { id: 'bbbb2222', date: '13 Kasım', label: 'BTC 50x', amount: 3500 }] }),
+    JSON.stringify({ items: [{ id: 'aaaa1111', date: 'Nov 12', label: 'LP', amount: -150 }, { id: 'bbbb2222', date: 'Nov 13', label: 'BTC 50x', amount: 3500 }] }),
     '2026-11-01T00:00:00.000Z',
     '2026-11-02T00:00:00.000Z',
   );
-  ins.run('bakiye', 'stat', 'Bakiye', 0, 0, 3, 2, '{}', JSON.stringify({ value: 1200, label: 'USD' }), '2026-11-03T00:00:00.000Z', '2026-11-03T00:00:00.000Z');
-  ins.run('alis', 'table', 'Alışlar', 6, 0, 6, 4, JSON.stringify({ columns: ['ad', 'adet'] }), JSON.stringify({ items: [{ id: 'r1', cells: { ad: 'elma', adet: 3 } }] }), '2026-11-04T00:00:00.000Z', '2026-11-04T00:00:00.000Z');
+  ins.run('balance', 'stat', 'Balance', 0, 0, 3, 2, '{}', JSON.stringify({ value: 1200, label: 'USD' }), '2026-11-03T00:00:00.000Z', '2026-11-03T00:00:00.000Z');
+  ins.run('purchases', 'table', 'Purchases', 6, 0, 6, 4, JSON.stringify({ columns: ['name', 'qty'] }), JSON.stringify({ items: [{ id: 'r1', cells: { name: 'apple', qty: 3 } }] }), '2026-11-04T00:00:00.000Z', '2026-11-04T00:00:00.000Z');
   db.close();
 }
 
@@ -74,30 +74,30 @@ describe('v1 -> v2 DB migration', () => {
 
     current = createApp({ dbPath });
     const byId = Object.fromEntries(current.store.list().map((w) => [w.id, w]));
-    expect(Object.keys(byId).sort()).toEqual(['alis', 'bakiye', 'karlar']);
+    expect(Object.keys(byId).sort()).toEqual(['balance', 'profits', 'purchases']);
 
-    expect(byId.karlar).toMatchObject({ x: 440, y: 220, w: 426, h: 426, z: 0, title: 'Günlük Kârlar', type: 'log' });
-    expect(byId.karlar).toMatchObject(v1GridToPixels({ x: 4, y: 2, w: 4, h: 4 }));
-    expect(byId.bakiye).toMatchObject({ x: 0, y: 0, w: 316, h: 206, z: 1 });
-    expect(byId.alis).toMatchObject({ x: 660, y: 0, w: 646, h: 426, z: 2 });
+    expect(byId.profits).toMatchObject({ x: 440, y: 220, w: 426, h: 426, z: 0, title: 'Daily Profits', type: 'log' });
+    expect(byId.profits).toMatchObject(v1GridToPixels({ x: 4, y: 2, w: 4, h: 4 }));
+    expect(byId.balance).toMatchObject({ x: 0, y: 0, w: 316, h: 206, z: 1 });
+    expect(byId.purchases).toMatchObject({ x: 660, y: 0, w: 646, h: 426, z: 2 });
 
-    expect(byId.karlar.data).toEqual({
+    expect(byId.profits.data).toEqual({
       items: [
-        { id: 'aaaa1111', date: '12 Kasım', label: 'LP', amount: -150 },
-        { id: 'bbbb2222', date: '13 Kasım', label: 'BTC 50x', amount: 3500 },
+        { id: 'aaaa1111', date: 'Nov 12', label: 'LP', amount: -150 },
+        { id: 'bbbb2222', date: 'Nov 13', label: 'BTC 50x', amount: 3500 },
       ],
     });
-    expect(byId.karlar.config).toEqual({ unit: '$', showTotal: true, showChart: true });
-    expect(byId.karlar.createdAt).toBe('2026-11-01T00:00:00.000Z');
-    expect(byId.karlar.updatedAt).toBe('2026-11-02T00:00:00.000Z');
-    expect(byId.bakiye.data).toEqual({ value: 1200, label: 'USD' });
-    expect(byId.alis.data).toEqual({ items: [{ id: 'r1', cells: { ad: 'elma', adet: 3 } }] });
+    expect(byId.profits.config).toEqual({ unit: '$', showTotal: true, showChart: true });
+    expect(byId.profits.createdAt).toBe('2026-11-01T00:00:00.000Z');
+    expect(byId.profits.updatedAt).toBe('2026-11-02T00:00:00.000Z');
+    expect(byId.balance.data).toEqual({ value: 1200, label: 'USD' });
+    expect(byId.purchases.data).toEqual({ items: [{ id: 'r1', cells: { name: 'apple', qty: 3 } }] });
 
     // The migrated DB is fully usable: new widgets go right of the box, z continues.
     const res = await current.app.request('/api/widgets', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: 'sticky', title: 'yeni' }),
+      body: JSON.stringify({ type: 'sticky', title: 'new' }),
     });
     expect(await res.json()).toMatchObject({ x: 660 + 646 + 24, y: 0, z: 3 });
     current.close();
@@ -112,7 +112,7 @@ describe('v1 -> v2 DB migration', () => {
     createApp({ dbPath }).close();
     createApp({ dbPath }).close();
     current = createApp({ dbPath });
-    const k = current.store.get('karlar')!;
+    const k = current.store.get('profits')!;
     expect([k.x, k.y, k.w, k.h, k.z]).toEqual([440, 220, 426, 426, 0]);
     expect(current.store.list()).toHaveLength(3);
   });
@@ -122,9 +122,9 @@ describe('v1 -> v2 DB migration', () => {
     const dbPath = join(tmp, 'adash.db');
     makeV1Db(dbPath);
     current = createApp({ dbPath });
-    expect(current.store.listBoards()).toMatchObject([{ id: 'main', name: 'Ana Pano', widgets: 3 }]);
+    expect(current.store.listBoards()).toMatchObject([{ id: 'main', name: 'Main', widgets: 3 }]);
     expect(current.store.list('main')).toHaveLength(3);
-    expect(current.store.get('karlar')!.board).toBe('main');
+    expect(current.store.get('profits')!.board).toBe('main');
   });
 
   it('a pixel-era (version 1) DB gains boards without touching geometry', () => {
@@ -163,10 +163,10 @@ describe('v1 -> v2 DB migration', () => {
     const db = new DatabaseSync(dbPath);
     db.prepare(
       'INSERT INTO widgets (id, type, title, x, y, w, h, config, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    ).run('ince', 'note', 'İnce', 1, 3, 1, 1, '{}', JSON.stringify({ text: 'x' }), '2026-11-05T00:00:00.000Z', '2026-11-05T00:00:00.000Z');
+    ).run('thin', 'note', 'Thin', 1, 3, 1, 1, '{}', JSON.stringify({ text: 'x' }), '2026-11-05T00:00:00.000Z', '2026-11-05T00:00:00.000Z');
     db.close();
     current = createApp({ dbPath });
-    const w = current.store.get('ince')!;
+    const w = current.store.get('thin')!;
     expect([w.x, w.y, w.w, w.h, w.z]).toEqual([110, 330, 120, 96, 3]);
   });
 

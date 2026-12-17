@@ -36,7 +36,7 @@ export function LinkWidget({ widget, actions }: WidgetProps<'link'>) {
       <div className="v2-linkwrap">
         <UrlPrompt
           icon={<LinkIcon />}
-          title="Bağlantı ekle"
+          title="Add a link"
           initial={raw}
           invalid={raw.trim() !== ''}
           onSubmit={(next) => actions.patchWidget(widget.id, urlPatch(next))}
@@ -63,12 +63,12 @@ export function LinkWidget({ widget, actions }: WidgetProps<'link'>) {
 function LinkSettingsPanel({ widget, actions, onClose }: SettingsProps<'link'>) {
   const raw = typeof widget.data.url === 'string' ? widget.data.url : '';
   return (
-    <div className="settings no-drag" role="dialog" aria-label={`${widget.title} ayarları`} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div className="settings-title">Bağlantı</div>
+    <div className="settings no-drag" role="dialog" aria-label={`${widget.title} settings`} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div className="settings-title">Link</div>
       <UrlPrompt
         icon={<LinkIcon />}
-        title="Adresi değiştir"
-        hint="Başlık, açıklama ve görsel yeni adresten tekrar alınır."
+        title="Change address"
+        hint="Title, description and image are fetched again from the new address."
         initial={raw}
         onSubmit={(url) => {
           actions.patchWidget(widget.id, urlPatch(url));
@@ -77,7 +77,7 @@ function LinkSettingsPanel({ widget, actions, onClose }: SettingsProps<'link'>) 
       >
         <div className="v2-prompt-row">
           <button type="button" className="btn-text" onClick={onClose}>
-            Vazgeç
+            Cancel
           </button>
           {raw && (
             <button
@@ -88,7 +88,7 @@ function LinkSettingsPanel({ widget, actions, onClose }: SettingsProps<'link'>) 
                 onClose();
               }}
             >
-              Önizlemeyi yenile
+              Refresh preview
             </button>
           )}
         </div>

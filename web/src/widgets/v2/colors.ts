@@ -6,13 +6,13 @@ import {
   type CanvasColor,
 } from '../../../../shared/types';
 
-export const COLOR_NAMES_TR: Readonly<Record<CanvasColor, string>> = {
-  yellow: 'Sarı',
-  pink: 'Pembe',
-  green: 'Yeşil',
-  blue: 'Mavi',
-  purple: 'Mor',
-  gray: 'Gri',
+export const COLOR_NAMES: Readonly<Record<CanvasColor, string>> = {
+  yellow: 'Yellow',
+  pink: 'Pink',
+  green: 'Green',
+  blue: 'Blue',
+  purple: 'Purple',
+  gray: 'Gray',
 };
 
 export { CANVAS_COLORS };

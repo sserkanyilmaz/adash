@@ -18,7 +18,7 @@ function setup(over: Partial<BridgeApi> = {}, opts: Partial<BridgeOptions> & { c
   const api: BridgeApi = {
     list: vi.fn(async () => [widget('a'), widget('b')]),
     get: vi.fn(async (id: string) => widget(id)),
-    create: vi.fn(async (b: any) => widget(b.id ?? 'yeni', { type: b.type, title: b.title })),
+    create: vi.fn(async (b: any) => widget(b.id ?? 'new', { type: b.type, title: b.title })),
     patch: vi.fn(async (id: string, b: any) => widget(id, { data: { value: 0, ...b.data } })),
     remove: vi.fn(async () => ({ ok: true })),
     addItem: vi.fn(async (_id: string, item: any) => ({ id: 'it1', ...item })),
@@ -29,7 +29,7 @@ function setup(over: Partial<BridgeApi> = {}, opts: Partial<BridgeOptions> & { c
   const logs: ConsoleLine[] = [];
   const errors: CardError[] = [];
   const bridge = createBridge({
-    widgetId: 'kart',
+    widgetId: 'card',
     target: () => frame,
     api,
     onLog: (l) => logs.push(l),
@@ -73,13 +73,13 @@ describe('protocol: request validation', () => {
   it('accepts every documented op with a valid shape', () => {
     const ok = (op: string, ...args: unknown[]) => expect(parseRequest(op, args)).toMatchObject({ ok: true });
     ok('list');
-    ok('get', 'karlar');
+    ok('get', 'profits');
     ok('create', { type: 'stat', title: 'T', x: -10, y: 5, data: { value: 1 } });
-    ok('update', 'toplam', { data: { value: 3 } });
+    ok('update', 'total', { data: { value: 3 } });
     ok('remove', 'x-1');
-    ok('addItem', 'karlar', { label: 'LP', amount: -150 });
-    ok('updateItem', 'karlar', 'a1B2_c-3', { amount: 1 });
-    ok('removeItem', 'karlar', 'a1b2c3d4');
+    ok('addItem', 'profits', { label: 'LP', amount: -150 });
+    ok('updateItem', 'profits', 'a1B2_c-3', { amount: 1 });
+    ok('removeItem', 'profits', 'a1b2c3d4');
     ok('state.get');
     ok('state.set', { a: 1 });
     ok('state.merge', { a: null });
@@ -96,7 +96,7 @@ describe('protocol: request validation', () => {
     bad('list', 'nope', /args must be an array/);
     bad('get', [], /widget id/);
     bad('get', ['../etc'], /widget id/);
-    bad('get', ['Karlar'], /widget id/);
+    bad('get', ['Profits'], /widget id/);
     bad('get', ['a', 'b'], /takes 1 argument/);
     bad('create', [{ title: 'x' }], /create.type/);
     bad('create', [{ type: 'bogus', title: 'x' }], /create.type/);
@@ -146,11 +146,11 @@ describe('bridge: source check', () => {
 
   it('performs requests through the API and projects widgets', async () => {
     const s = setup();
-    const { res } = await s.req('get', 'toplam');
-    expect(res.value).toEqual({ id: 'toplam', type: 'stat', title: 'toplam', x: 0, y: 0, w: 300, h: 200, z: 0, config: {}, data: { value: 0 } });
+    const { res } = await s.req('get', 'total');
+    expect(res.value).toEqual({ id: 'total', type: 'stat', title: 'total', x: 0, y: 0, w: 300, h: 200, z: 0, config: {}, data: { value: 0 } });
     expect(res.value.createdAt).toBeUndefined();
-    await s.req('update', 'toplam', { data: { value: 5 } });
-    expect(s.api.patch).toHaveBeenCalledWith('toplam', { data: { value: 5 } });
+    await s.req('update', 'total', { data: { value: 5 } });
+    expect(s.api.patch).toHaveBeenCalledWith('total', { data: { value: 5 } });
     expect((await s.req('remove', 'b')).res).toMatchObject({ ok: true, value: true });
     const failing = setup({ get: vi.fn(async () => Promise.reject(new Error('widget not found: nope'))) });
     expect((await failing.req('get', 'nope')).res).toMatchObject({ ok: false, error: 'adash.get: widget not found: nope' });
@@ -158,11 +158,11 @@ describe('bridge: source check', () => {
 
   it('forwards log and error lines, clipped and sanitized', () => {
     const s = setup();
-    s.bridge.handle({ source: s.frame, data: { __adash: 1, kind: 'log', level: 'warn', text: 'dikkat' } });
+    s.bridge.handle({ source: s.frame, data: { __adash: 1, kind: 'log', level: 'warn', text: 'careful' } });
     s.bridge.handle({ source: s.frame, data: { __adash: 1, kind: 'log', level: 'evil', text: 'x'.repeat(5000) } });
     s.bridge.handle({ source: s.frame, data: { __adash: 1, kind: 'error', message: 'TypeError: boom', line: 3 } });
     s.bridge.handle({ source: s.frame, data: { __adash: 1, kind: 'error', message: 'x', line: -4 } });
-    expect(s.logs[0]).toMatchObject({ level: 'warn', text: 'dikkat' });
+    expect(s.logs[0]).toMatchObject({ level: 'warn', text: 'careful' });
     expect(s.logs[1].level).toBe('log');
     expect(s.logs[1].text.length).toBe(2000);
     expect(s.errors[0]).toMatchObject({ message: 'TypeError: boom', line: 3 });
@@ -184,15 +184,15 @@ describe('bridge: rate limiter', () => {
 
   it('rejects the 31st write in 10 s; reads and state.set calls do not count', async () => {
     const s = setup();
-    for (let i = 0; i < 30; i++) expect((await s.req('update', 'toplam', { data: { value: i } })).res.ok).toBe(true);
+    for (let i = 0; i < 30; i++) expect((await s.req('update', 'total', { data: { value: i } })).res.ok).toBe(true);
     expect((await s.req('list')).res.ok).toBe(true);
     expect((await s.req('state.set', { n: 1 })).res.ok).toBe(true);
-    const r31 = await s.req('addItem', 'karlar', { label: 'x' });
+    const r31 = await s.req('addItem', 'profits', { label: 'x' });
     expect(r31.res.ok).toBe(false);
     expect(r31.res.error).toMatch(/rate limit.*max 30 writes per 10s/);
     expect(s.api.addItem).not.toHaveBeenCalled();
     await s.advance(10_001);
-    expect((await s.req('addItem', 'karlar', { label: 'x' })).res.ok).toBe(true);
+    expect((await s.req('addItem', 'profits', { label: 'x' })).res.ok).toBe(true);
   });
 });
 
@@ -230,13 +230,13 @@ describe('bridge: state', () => {
     expect(s.api.patch).not.toHaveBeenCalled();
     await s.advance(400);
     expect(s.api.patch).toHaveBeenCalledTimes(1);
-    expect(s.api.patch).toHaveBeenCalledWith('kart', { data: { state: { b: 2, c: 'x' } } });
+    expect(s.api.patch).toHaveBeenCalledWith('card', { data: { state: { b: 2, c: 'x' } } });
   });
 
   it('state.get reads the server when nothing is pending', async () => {
     const s = setup({ get: vi.fn(async (id: string) => widget(id, { type: 'custom', data: { html: '', state: { srv: 1 } } as never })) });
     expect((await s.req('state.get')).res.value).toEqual({ srv: 1 });
-    expect(s.api.get).toHaveBeenCalledWith('kart');
+    expect(s.api.get).toHaveBeenCalledWith('card');
   });
 
   it('caps state at 64KB of JSON and keeps the old value', async () => {
@@ -245,11 +245,11 @@ describe('bridge: state', () => {
     const big = await s.req('state.set', { s: 'x'.repeat(64 * 1024) });
     expect(big.res.ok).toBe(false);
     expect(big.res.error).toMatch(/too large \(\d+ bytes, max 65536\)/);
-    const mb = await s.req('state.merge', { s: 'ş'.repeat(33 * 1024) });
+    const mb = await s.req('state.merge', { s: 'é'.repeat(33 * 1024) });
     expect(mb.res.ok).toBe(false);
     expect((await s.req('state.get')).res.value).toEqual({ keep: 1 });
     await s.advance(400);
-    expect(s.api.patch).toHaveBeenCalledWith('kart', { data: { state: { keep: 1 } } });
+    expect(s.api.patch).toHaveBeenCalledWith('card', { data: { state: { keep: 1 } } });
   });
 
   it('saves at least every 2 s while writes keep coming faster than the debounce', async () => {
@@ -263,18 +263,18 @@ describe('bridge: state', () => {
     await s.req('state.set', { i: ++i });
     await s.advance(100); // 2.0 s after the first unsaved write
     expect(s.api.patch).toHaveBeenCalledTimes(1);
-    expect(s.api.patch).toHaveBeenLastCalledWith('kart', { data: { state: { i: 20 } } });
+    expect(s.api.patch).toHaveBeenLastCalledWith('card', { data: { state: { i: 20 } } });
   });
 
   it('a state save counts as a write; with the budget spent it waits instead of dropping', async () => {
     const s = setup();
-    for (let i = 0; i < 30; i++) await s.req('update', 'toplam', { data: { value: i } });
+    for (let i = 0; i < 30; i++) await s.req('update', 'total', { data: { value: i } });
     await s.req('state.set', { a: 1 });
     await s.advance(400);
     expect(s.api.patch).toHaveBeenCalledTimes(30); // only the updates
     await s.advance(10_000);
     expect(s.api.patch).toHaveBeenCalledTimes(31);
-    expect(s.api.patch).toHaveBeenLastCalledWith('kart', { data: { state: { a: 1 } } });
+    expect(s.api.patch).toHaveBeenLastCalledWith('card', { data: { state: { a: 1 } } });
   });
 
   it('pauses state writes when the card keeps saving in reaction to its own echo', async () => {
@@ -300,7 +300,7 @@ describe('bridge: state', () => {
     for (let k = 0; k < 15; k++) {
       await s.req('state.merge', { n: k });
       await s.advance(400);
-      s.bridge.notifyChange({ kind: 'widget', id: 'kart' });
+      s.bridge.notifyChange({ kind: 'widget', id: 'card' });
     }
     expect(s.api.patch).toHaveBeenCalledTimes(15);
     expect(s.errors).toHaveLength(0);
@@ -310,7 +310,7 @@ describe('bridge: state', () => {
     const s = setup();
     await s.req('state.set', { bye: 1 });
     await s.bridge.flush(true);
-    expect(s.api.patch).toHaveBeenCalledWith('kart', { data: { state: { bye: 1 } } }, { keepalive: true });
+    expect(s.api.patch).toHaveBeenCalledWith('card', { data: { state: { bye: 1 } } }, { keepalive: true });
   });
 
   it('flushes pending state on dispose', async () => {
@@ -318,7 +318,7 @@ describe('bridge: state', () => {
     await s.req('state.set', { last: true });
     s.bridge.dispose();
     await new Promise((r) => setTimeout(r, 0));
-    expect(s.api.patch).toHaveBeenCalledWith('kart', { data: { state: { last: true } } });
+    expect(s.api.patch).toHaveBeenCalledWith('card', { data: { state: { last: true } } });
   });
 });
 
@@ -355,23 +355,23 @@ describe('bridge: replies', () => {
 describe('bridge: change events and own-write flagging', () => {
   it('flags echoes of this card\'s own writes with self:true, others self:false', async () => {
     const s = setup();
-    await s.req('update', 'toplam', { data: { value: 1 } });
-    s.bridge.notifyChange({ kind: 'widget', id: 'toplam' });
-    s.bridge.notifyChange({ kind: 'widget', id: 'toplam' }); // second change: not ours
-    s.bridge.notifyChange({ kind: 'widget', id: 'karlar' });
+    await s.req('update', 'total', { data: { value: 1 } });
+    s.bridge.notifyChange({ kind: 'widget', id: 'total' });
+    s.bridge.notifyChange({ kind: 'widget', id: 'total' }); // second change: not ours
+    s.bridge.notifyChange({ kind: 'widget', id: 'profits' });
     expect(s.events().map((e) => e.payload)).toEqual([
-      { kind: 'widget', id: 'toplam', self: true },
-      { kind: 'widget', id: 'toplam', self: false },
-      { kind: 'widget', id: 'karlar', self: false },
+      { kind: 'widget', id: 'total', self: true },
+      { kind: 'widget', id: 'total', self: false },
+      { kind: 'widget', id: 'profits', self: false },
     ]);
   });
 
   it('marks the echo before the request, so an SSE event that beats the response is still self', async () => {
     let release!: (w: Widget) => void;
     const s = setup({ patch: vi.fn(() => new Promise<Widget>((r) => (release = r))) });
-    s.bridge.handle({ source: s.frame, data: { __adash: 1, kind: 'req', id: 9, op: 'update', args: ['toplam', { title: 'T' }] } });
-    s.bridge.notifyChange({ kind: 'widget', id: 'toplam' });
-    release(widget('toplam'));
+    s.bridge.handle({ source: s.frame, data: { __adash: 1, kind: 'req', id: 9, op: 'update', args: ['total', { title: 'T' }] } });
+    s.bridge.notifyChange({ kind: 'widget', id: 'total' });
+    release(widget('total'));
     expect(s.events()[0].payload.self).toBe(true);
   });
 
@@ -388,14 +388,14 @@ describe('bridge: change events and own-write flagging', () => {
   it('holds changes while a create is in flight, then flags its echo', async () => {
     let release!: (w: Widget) => void;
     const s = setup({ create: vi.fn(() => new Promise<Widget>((r) => (release = r))) });
-    s.bridge.handle({ source: s.frame, data: { __adash: 1, kind: 'req', id: 1, op: 'create', args: [{ type: 'note', title: 'Yeni' }] } });
-    s.bridge.notifyChange({ kind: 'widget', id: 'yeni' });
+    s.bridge.handle({ source: s.frame, data: { __adash: 1, kind: 'req', id: 1, op: 'create', args: [{ type: 'note', title: 'New' }] } });
+    s.bridge.notifyChange({ kind: 'widget', id: 'new' });
     s.bridge.notifyChange({ kind: 'widget', id: 'other' });
     expect(s.events()).toHaveLength(0);
-    release(widget('yeni', { type: 'note' }));
+    release(widget('new', { type: 'note' }));
     await new Promise((r) => setTimeout(r, 0));
     expect(s.events().map((e) => e.payload)).toEqual([
-      { kind: 'widget', id: 'yeni', self: true },
+      { kind: 'widget', id: 'new', self: true },
       { kind: 'widget', id: 'other', self: false },
     ]);
   });
@@ -404,10 +404,10 @@ describe('bridge: change events and own-write flagging', () => {
     const s = setup();
     await s.req('state.set', { a: 1 });
     await s.advance(400);
-    s.bridge.notifyChange({ kind: 'widget', id: 'kart' });
+    s.bridge.notifyChange({ kind: 'widget', id: 'card' });
     s.bridge.notifyChange({ kind: 'layout', id: '*', ids: ['a', 'b'] });
     expect(s.events().map((e) => e.payload)).toEqual([
-      { kind: 'widget', id: 'kart', self: true },
+      { kind: 'widget', id: 'card', self: true },
       { kind: 'layout', id: '*', ids: ['a', 'b'], self: false },
     ]);
   });
@@ -415,7 +415,7 @@ describe('bridge: change events and own-write flagging', () => {
   it('resize/theme/self go to the card only, nothing after dispose', () => {
     const s = setup();
     s.bridge.emit('resize', { w: 500, h: 300 });
-    s.bridge.setSelf({ id: 'kart', title: 'K', w: 500, h: 300, theme: 'dark' });
+    s.bridge.setSelf({ id: 'card', title: 'K', w: 500, h: 300, theme: 'dark' });
     s.bridge.dispose();
     s.bridge.emit('theme', 'light');
     expect(s.sent.map((m) => m.kind + ':' + (m.event ?? ''))).toEqual(['event:resize', 'self:']);
@@ -434,7 +434,7 @@ describe('console ring buffer', () => {
 });
 
 describe('srcdoc', () => {
-  const self = { id: 'kart', title: 'Kart', w: 420, h: 320, theme: 'dark' as const };
+  const self = { id: 'card', title: 'Card', w: 420, h: 320, theme: 'dark' as const };
 
   it('bootstrap first, then default #app, then the js as a module', () => {
     const doc = buildSrcdoc({ html: '', js: 'adash.log("hi")', self });
@@ -494,8 +494,8 @@ describe('srcdoc', () => {
     const adash = win.adash;
     const fire = (payload: unknown) => listeners.message.forEach((f) => f({ source: parent, data: { __adash: 1, kind: 'event', event: 'change', payload } }));
     adash.on('change', () => void adash.state.merge({ n: 1 }).catch(() => {}));
-    fire({ kind: 'widget', id: 'kart', self: true });
-    fire({ kind: 'widget', id: 'kart', self: false });
+    fire({ kind: 'widget', id: 'card', self: true });
+    fire({ kind: 'widget', id: 'card', self: false });
     void adash.state.merge({ n: 2 }).catch(() => {});
     expect(posted.filter((m) => m.kind === 'req').map((m) => m.echo === true)).toEqual([true, false, false]);
     let o: any = {};

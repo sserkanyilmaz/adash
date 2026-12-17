@@ -12,7 +12,7 @@ import {
   ITEM_ID_LENGTH,
   ITEM_ID_PATTERN,
   MIN_SIZES,
-  formatTrDate,
+  formatShortDate,
   isCanvasColor,
   type AnyItem,
   type ChartItem,
@@ -175,7 +175,7 @@ export function buildItem(type: RowWidgetType, raw: unknown, id: string): AnyIte
       id,
       date:
         b.date === undefined || b.date === null || b.date === ''
-          ? formatTrDate(new Date())
+          ? formatShortDate(new Date())
           : requireString(b.date, 'date', { allowNumber: true, max: 100 }),
       label: b.label === undefined ? '' : requireString(b.label, 'label', { allowNumber: true, max: 500 }),
     };

@@ -7,7 +7,7 @@ import { usePresence } from './usePresence';
 
 function Body({ widget, editing, actions }: { widget: Widget; editing: boolean; actions: Actions }) {
   const Component = widgetComponent(widget);
-  if (!Component) return <div className="hint">Bilinmeyen tür</div>;
+  if (!Component) return <div className="hint">Unknown type</div>;
   return <Component widget={widget} editing={editing} actions={actions} />;
 }
 
@@ -69,7 +69,7 @@ export function WidgetCard({
             className="card-title"
             inputClassName="title-input"
             value={widget.title}
-            ariaLabel="Başlık"
+            ariaLabel="Title"
             onCommit={(v) => v.trim() && v.trim() !== widget.title && actions.patchWidget(widget.id, { title: v.trim() })}
           />
         ) : (

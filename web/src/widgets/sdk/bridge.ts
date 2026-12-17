@@ -43,7 +43,7 @@ export interface BridgeApi {
   patch(id: string, body: UpdateWidgetBody, opts?: { keepalive?: boolean }): Promise<Widget>;
   /**
    * Delete a widget. In the app this is the board's undo-aware delete: the widget is
-   * hidden at once with the "Geri al" toast and the real DELETE goes out later;
+   * hidden at once with the "Undo" toast and the real DELETE goes out later;
    * `beforeSend` is called right before that DELETE (so its SSE echo still counts as self).
    */
   remove(id: string, beforeSend?: () => void): Promise<unknown>;

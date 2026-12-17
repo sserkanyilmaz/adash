@@ -31,7 +31,7 @@ export function StatWidget({ widget, actions }: WidgetProps<'stat'>) {
           }
           inputMode={isNum ? 'decimal' : 'text'}
           inputClassName="stat-input"
-          ariaLabel="Değer"
+          ariaLabel="Value"
           onCommit={(v) => actions.patchWidget(widget.id, { data: { value: numberOrText(v) } })}
         />
       </div>
@@ -47,8 +47,8 @@ export function StatWidget({ widget, actions }: WidgetProps<'stat'>) {
         <EditableText
           className="stat-label"
           value={label ?? ''}
-          placeholder="Etiket ekle"
-          ariaLabel="Etiket"
+          placeholder="Add a label"
+          ariaLabel="Label"
           onCommit={(v) => actions.patchWidget(widget.id, { data: { label: v.trim() } })}
         />
       </div>

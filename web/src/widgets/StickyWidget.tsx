@@ -138,8 +138,8 @@ export function StickyWidget({ widget, editing, actions }: WidgetProps<'sticky'>
             className="v2-sticky-text v2-sticky-input no-drag"
             style={{ fontSize: size }}
             value={draft}
-            aria-label="Not metni"
-            placeholder="Bir şey yaz…"
+            aria-label="Note text"
+            placeholder="Write something…"
             spellCheck={false}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={() => finish(true)}
@@ -164,7 +164,7 @@ export function StickyWidget({ widget, editing, actions }: WidgetProps<'sticky'>
             style={{ fontSize: size }}
             role="button"
             tabIndex={0}
-            aria-label={text ? `Not: ${text}` : 'Boş not, yazmak için Enter'}
+            aria-label={text ? `Note: ${text}` : 'Empty note, press Enter to write'}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
@@ -172,7 +172,7 @@ export function StickyWidget({ widget, editing, actions }: WidgetProps<'sticky'>
               }
             }}
           >
-            {text || (editing ? 'Yazmak için tıkla' : 'Çift tıkla, yaz')}
+            {text || (editing ? 'Click to write' : 'Double-click to write')}
           </div>
         )}
       </div>

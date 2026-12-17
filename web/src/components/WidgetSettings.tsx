@@ -70,32 +70,32 @@ export function WidgetSettings({ widget, actions, onClose }: { widget: Widget; a
     <form
       className="settings no-drag"
       role="dialog"
-      aria-label={`${widget.title} ayarları`}
+      aria-label={`${widget.title} settings`}
       onSubmit={save}
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
     >
-      <div className="settings-title">Ayarlar</div>
+      <div className="settings-title">Settings</div>
       <div className="settings-fields">
         {(widget.type === 'log' || widget.type === 'chart' || widget.type === 'stat') && (
           <label className="settings-row">
-            <span>Birim</span>
+            <span>Unit</span>
             <input
               className="field"
               value={unit}
               maxLength={20}
-              placeholder="ör. $, ₺, %"
+              placeholder="e.g. $, €, %"
               onChange={(e) => setUnit(e.target.value)}
             />
           </label>
         )}
         {widget.type === 'stat' && (
           <label className="settings-row">
-            <span>Değişim</span>
+            <span>Change</span>
             <input
               className={`field ${deltaBad ? 'bad' : ''}`}
               value={delta}
               inputMode="decimal"
-              placeholder="ör. -3,5 (boş = yok)"
+              placeholder="e.g. -3.5 (empty = none)"
               onChange={(e) => setDelta(e.target.value)}
             />
           </label>
@@ -104,19 +104,19 @@ export function WidgetSettings({ widget, actions, onClose }: { widget: Widget; a
           <>
             <label className="settings-check">
               <input type="checkbox" checked={showTotal} onChange={(e) => setShowTotal(e.target.checked)} />
-              <span>Toplamı göster</span>
+              <span>Show total</span>
             </label>
             <label className="settings-check">
               <input type="checkbox" checked={showChart} onChange={(e) => setShowChart(e.target.checked)} />
-              <span>Grafiği göster</span>
+              <span>Show chart</span>
             </label>
           </>
         )}
         {widget.type === 'table' && (
           <label className="settings-row column">
-            <span>Sütunlar (virgülle)</span>
-            <input className="field" value={columns} placeholder="ör. Varlık, Adet, Fiyat" onChange={(e) => setColumns(e.target.value)} />
-            <span className="settings-note">Hücreler sütun adıyla eşleşir; adı değişen sütunun eski değerleri silinmez.</span>
+            <span>Columns (comma-separated)</span>
+            <input className="field" value={columns} placeholder="e.g. Asset, Qty, Price" onChange={(e) => setColumns(e.target.value)} />
+            <span className="settings-note">Cells match by column name; a renamed column's old values are not deleted.</span>
           </label>
         )}
         {widget.type === 'custom' && (
@@ -128,10 +128,10 @@ export function WidgetSettings({ widget, actions, onClose }: { widget: Widget; a
       </div>
       <div className="confirm-actions">
         <button type="button" className="btn-text" onClick={onClose}>
-          Vazgeç
+          Cancel
         </button>
         <button type="submit" className="btn-pill" disabled={deltaBad}>
-          Kaydet
+          Save
         </button>
       </div>
     </form>

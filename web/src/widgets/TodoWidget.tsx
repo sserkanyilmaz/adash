@@ -47,13 +47,13 @@ export function TodoWidget({ widget, editing, actions }: WidgetProps<'todo'>) {
   return (
     <div className={`v2-todo ${allDone ? 'all-done' : ''}`}>
       <div className="v2-todo-head">
-        <span className="v2-todo-count num" aria-label={`${total} görevden ${done} tanesi tamam`}>
+        <span className="v2-todo-count num" aria-label={`${done} of ${total} tasks done`}>
           {`${done}/${total}`}
         </span>
         <span className="v2-todo-bar" aria-hidden="true">
           <span style={{ width: `${pct}%` }} />
         </span>
-        {allDone && <span className="v2-todo-cheer">Hepsi tamam</span>}
+        {allDone && <span className="v2-todo-cheer">All done</span>}
       </div>
 
       <ul className="v2-todo-list" ref={listRef}>
@@ -105,7 +105,7 @@ function TodoRow({
   return (
     <li className={`row v2-todo-row ${item.done ? 'done' : ''}`}>
       <label className="v2-check no-drag" onPointerDown={(e) => e.stopPropagation()}>
-        <input type="checkbox" checked={item.done} onChange={onToggle} aria-label={item.text || 'Görev'} />
+        <input type="checkbox" checked={item.done} onChange={onToggle} aria-label={item.text || 'Task'} />
         <span className="v2-check-box" aria-hidden="true">
           <svg width="12" height="12" viewBox="0 0 12 12">
             <path d="M2.5 6.3 5 8.7l4.6-5.2" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -130,7 +130,7 @@ function TodoRow({
             }
           }}
         >
-          {item.text || 'Boş görev'}
+          {item.text || 'Empty task'}
         </span>
       )}
       <RowDelete visible={showDelete} onClick={onDelete} />
@@ -177,7 +177,7 @@ function RowInput({
       ref={ref}
       className="inline-input no-drag v2-todo-input"
       value={draft}
-      aria-label="Görev metni"
+      aria-label="Task text"
       autoComplete="off"
       enterKeyHint="next"
       onChange={(e) => setDraft(e.target.value)}
@@ -221,8 +221,8 @@ function TodoAdder({
         ref={inputRef}
         className="v2-todo-add-input"
         value={text}
-        placeholder={empty ? 'İlk görevi yaz, Enter’a bas' : 'Yeni görev'}
-        aria-label="Yeni görev"
+        placeholder={empty ? 'Type the first task, press Enter' : 'New task'}
+        aria-label="New task"
         autoComplete="off"
         enterKeyHint="enter"
         onChange={(e) => setText(e.target.value)}

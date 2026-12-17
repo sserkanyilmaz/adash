@@ -85,13 +85,13 @@ const PATH = [BIN_DIR, dirname(resolve(env.CLAUDE_BIN || '/usr/bin/x')), dirname
 /** The agents' whole environment: nothing inherited (no ADASH_TOKEN, no AGENT_KEY). */
 const BASE_ENV = { PATH, HOME: AGENT_HOME, LANG: env.LANG || 'C.UTF-8', USER: env.USER || 'agent', DISABLE_AUTOUPDATER: '1' };
 
-const SYSTEM = `Sen adash panosunun ajanısın. adash, Freeform tarzı sonsuz bir tuval panosu.
-Kullanıcı panodaki mikrofondan ya da mesaj kutusundan sana yazıyor.
-- Panoyu yalnız \`adash\` komutuyla değiştir. Bilmediğin bir komut için önce \`adash <komut> --help\`, genel bakış için \`adash help\`.
-- Her komutu tek başına çalıştır: boru (|), &&, ;, yönlendirme, alt kabuk kullanma; izin verilmez.
-- Yeni widget koymadan önce \`adash ls --board <pano>\` ile boş yeri bul. Kullanıcı başka pano demezse açık panoda çalış (ADASH_BOARD zaten o).
-- Sesli komut konuşmadan yazıya çevrildi; yazım hatası olabilir, en makul anlamı seç.
-- Bitince Türkçe, 1-3 cümlelik kısa bir cevap yaz: ne yaptın (ya da sorulana cevap). Markdown başlığı kullanma.`;
+const SYSTEM = `You are the agent of an adash board. adash is a Freeform-style infinite canvas dashboard.
+The user writes to you from the board's microphone or message box.
+- Change the board only with the \`adash\` command. For a command you don't know, run \`adash <command> --help\` first; for an overview, \`adash help\`.
+- Run every command on its own: no pipes (|), &&, ;, redirects or subshells; they are not allowed.
+- Before placing a new widget, find free space with \`adash ls --board <board>\`. Unless the user names another board, work on the open board (ADASH_BOARD is already set to it).
+- Voice commands were transcribed from speech and may contain mistakes; pick the most likely meaning.
+- When done, reply in the language the user wrote in, in 1-3 short sentences: what you did (or the answer to the question). Do not use markdown headings.`;
 
 // ---------------------------------------------------------------------------
 
@@ -171,9 +171,9 @@ function agentEnv(by, board) {
 }
 
 function promptOf(job) {
-  const where = job.board ? `Açık pano: "${job.board.name}" (id: ${job.board.id}).` : 'Açık pano bilinmiyor; `adash boards` ile bak.';
-  const how = job.typed ? 'Mesaj kutusundan yazdı' : 'Mikrofona söyledi (yazıya çevrildi)';
-  return `${how}. ${where}\n\nMesaj: ${job.text}`;
+  const where = job.board ? `Open board: "${job.board.name}" (id: ${job.board.id}).` : 'Open board unknown; check with `adash boards`.';
+  const how = job.typed ? 'Typed in the message box' : 'Spoken into the microphone (transcribed)';
+  return `${how}. ${where}\n\nMessage: ${job.text}`;
 }
 
 /** Claude Code, headless. Only `adash ...` shell commands are allowed (no web, file or MCP tools). */
@@ -207,7 +207,7 @@ async function runClaude(job) {
   } catch {
     out = undefined;
   }
-  if (r.timedOut) throw new Error('claude: süre doldu');
+  if (r.timedOut) throw new Error('claude: timed out');
   if (!out || r.code !== 0 || out.is_error) {
     // A stale session id: forget it so the next try starts clean.
     if (!fresh) writeState({});
@@ -216,7 +216,7 @@ async function runClaude(job) {
   }
   writeState({ sid: out.session_id, at: Date.now() });
   log(`claude ok run=${job.run} turns=${out.num_turns} ${Math.round((out.duration_ms || 0) / 1000)}s resumed=${!fresh}`);
-  return String(out.result || '').trim() || 'Tamam.';
+  return String(out.result || '').trim() || 'Done.';
 }
 
 /** Codex fallback: workspace-write sandbox, network off (adash via the unix socket). No conversation memory. */
@@ -245,10 +245,10 @@ async function runCodex(job) {
     /* no answer file */
   }
   rmSync(outFile, { force: true });
-  if (r.timedOut) throw new Error('codex: süre doldu');
+  if (r.timedOut) throw new Error('codex: timed out');
   if (r.code !== 0) throw new Error(`codex: ${(r.stderr.trim().split('\n').pop() || `exit ${r.code}`).slice(0, 300)}`);
   log(`codex ok run=${job.run}`);
-  return text || 'Tamam.';
+  return text || 'Done.';
 }
 
 const RUNNERS = { claude: runClaude, codex: runCodex };
@@ -279,7 +279,7 @@ async function pump() {
       errors.push(e.message);
     }
   }
-  if (!ok) await report(job.run, 'failed', ORDER[ORDER.length - 1] || 'claude', errors.join(' · ') || 'ajan yok');
+  if (!ok) await report(job.run, 'failed', ORDER[ORDER.length - 1] || 'claude', errors.join(' · ') || 'no agent');
   busy = false;
   void pump();
 }

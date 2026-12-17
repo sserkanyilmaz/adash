@@ -95,7 +95,7 @@ async function send<T>(
       res = await fetch(path, { method, headers, body: payload });
     }
   } catch {
-    throw new ApiError(0, 'Sunucuya ulaşılamadı');
+    throw new ApiError(0, "Can't reach the server");
   }
   const text = await res.text();
   let json: unknown = null;
@@ -127,7 +127,7 @@ function req<T>(method: string, path: string, body?: unknown): Promise<T> {
  */
 export function uploadImage(file: Blob): Promise<UploadResponse> {
   if (file.size > UPLOAD_MAX_BYTES) {
-    return Promise.reject(new ApiError(413, `Dosya çok büyük (en fazla ${Math.round(UPLOAD_MAX_BYTES / 1024 / 1024)} MB)`));
+    return Promise.reject(new ApiError(413, `File too large (max ${Math.round(UPLOAD_MAX_BYTES / 1024 / 1024)} MB)`));
   }
   if (isUploadMimeType(file.type)) return send<UploadResponse>('POST', '/api/uploads', { raw: file });
   const form = new FormData();
@@ -148,7 +148,7 @@ export function saveLayout(entries: LayoutItemInput[]): Promise<OkResponse> {
 /** POST /api/voice: the recording goes up as raw bytes under its own audio/* type. */
 export function sendVoice(audio: Blob): Promise<VoiceResponse> {
   if (audio.size > VOICE_MAX_BYTES) {
-    return Promise.reject(new ApiError(413, `Kayıt çok uzun (en fazla ${Math.round(VOICE_MAX_BYTES / 1024 / 1024)} MB)`));
+    return Promise.reject(new ApiError(413, `Recording too long (max ${Math.round(VOICE_MAX_BYTES / 1024 / 1024)} MB)`));
   }
   return send<VoiceResponse>('POST', voicePath(), { raw: audio });
 }

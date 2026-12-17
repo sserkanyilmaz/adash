@@ -20,7 +20,7 @@ function lastBoard(): string | null {
   }
 }
 
-/** Board to open: the one in the address (#okul), else the last one used here, else the first. */
+/** Board to open: the one in the address (#school), else the last one used here, else the first. */
 export function pickBoard(boards: Board[], wanted: (string | null)[]): string | null {
   for (const id of wanted) if (id && boards.some((b) => b.id === id)) return id;
   return boards[0]?.id ?? null;

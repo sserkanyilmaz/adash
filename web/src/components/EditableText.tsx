@@ -96,8 +96,8 @@ export function EditableText({
       <>
         {field}
         {value !== initial.current && (
-          <span className="changed-badge no-drag" title={`Bu sırada değişti: ${value}`}>
-            değişti
+          <span className="changed-badge no-drag" title={`Changed meanwhile: ${value}`}>
+            changed
           </span>
         )}
       </>

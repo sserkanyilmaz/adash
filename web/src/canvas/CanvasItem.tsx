@@ -108,7 +108,7 @@ export const CanvasItem = memo(function CanvasItem({
       {meta?.hasIframe && <div className="cv-shield" aria-hidden="true" />}
       {/* A player has no header strip: this slim strip is its drag handle once the shield is off (selected). */}
       {player && (
-        <div className="cv-grip" title="Taşı" aria-hidden="true">
+        <div className="cv-grip" title="Move" aria-hidden="true">
           <span />
         </div>
       )}

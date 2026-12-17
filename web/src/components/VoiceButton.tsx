@@ -220,7 +220,7 @@ export function useVoiceCommand(
         if (!a || !agentRun.current || a.run !== agentRun.current) return;
         if (a.status === 'started') setRun((r) => ({ ...r, by: a.by }));
         else if (a.status === 'done') finish('done', { by: a.by, reply: a.text });
-        else finish('failed', { by: a.by, failAt: 'bot', failText: a.text || `${agentName(a.by)} başaramadı` });
+        else finish('failed', { by: a.by, failAt: 'bot', failText: a.text || `${agentName(a.by)} could not do it` });
         return;
       }
       if (!e?.actor) return;
@@ -244,17 +244,17 @@ export function useVoiceCommand(
         const res = await job();
         if (!mounted.current || id !== runId.current) return;
         const text = res.text.trim();
-        if (!text) return finish('failed', { failAt: 'transcribe', failText: 'Ses anlaşılmadı, tekrar dene' });
-        if (!res.delivered) return finish('failed', { text, failAt: 'deliver', failText: res.error || 'Ajana ulaşmadı' });
+        if (!text) return finish('failed', { failAt: 'transcribe', failText: "Couldn't understand the audio, try again" });
+        if (!res.delivered) return finish('failed', { text, failAt: 'deliver', failText: res.error || "Didn't reach the agent" });
         agentRun.current = res.run;
         setRun({ text, typed: typed !== null, changes: 0, runId: res.run });
         setPhase('working');
-        after(BOT_TIMEOUT_MS, () => finish('failed', { failAt: 'bot', failText: 'Ajandan yanıt gelmedi' }));
+        after(BOT_TIMEOUT_MS, () => finish('failed', { failAt: 'bot', failText: 'No reply from the agent' }));
       } catch (e) {
         if (!mounted.current || id !== runId.current) return;
         // 401 opens the token sheet through the app's error path.
         cb.current.onError(e instanceof Error ? e.message : String(e), e instanceof ApiError ? e.status : 0);
-        finish('failed', { failAt: 'send', failText: 'Gönderilemedi' });
+        finish('failed', { failAt: 'send', failText: "Couldn't send" });
       }
     },
     [after, finish, setPhase],
@@ -285,11 +285,11 @@ export function useVoiceCommand(
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       const https = info?.httpsUrl;
       const token = getToken();
-      toast('Mikrofon yalnız https adreste çalışır', {
+      toast('The microphone only works over https', {
         ms: https ? 8000 : 4200,
         action: https
           ? {
-              label: 'Aç',
+              label: 'Open',
               run: () => {
                 window.location.href = `${https}/${token ? `?token=${encodeURIComponent(token)}` : ''}`;
               },
@@ -299,7 +299,7 @@ export function useVoiceCommand(
       return;
     }
     if (typeof MediaRecorder === 'undefined') {
-      toast('Bu tarayıcı ses kaydını desteklemiyor');
+      toast("This browser doesn't support audio recording");
       return;
     }
     starting.current = true;
@@ -309,7 +309,7 @@ export function useVoiceCommand(
     } catch (e) {
       starting.current = false;
       const name = e instanceof DOMException ? e.name : '';
-      toast(name === 'NotAllowedError' || name === 'SecurityError' ? 'Mikrofon izni verilmedi' : 'Mikrofon açılamadı');
+      toast(name === 'NotAllowedError' || name === 'SecurityError' ? 'Microphone permission denied' : "Couldn't open the microphone");
       return;
     }
     starting.current = false;
@@ -324,7 +324,7 @@ export function useVoiceCommand(
       recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
     } catch {
       stopTracks(stream);
-      toast('Bu tarayıcı ses kaydını desteklemiyor');
+      toast("This browser doesn't support audio recording");
       return;
     }
     // A new recording replaces whatever run the pill was still showing.
@@ -436,33 +436,33 @@ function buildSteps(phase: VoicePhase, run: Run, elapsed: number, lastTitle: str
   const who = agentName(run.by);
   const steps: Step[] = [
     run.typed
-      ? { state: state(0), label: failed(0) ?? 'Mesaj yazıldı', detail: run.text ? `“${run.text}”` : undefined }
-      : { state: state(0), label: failed(0) ?? (phase === 'recording' ? 'Dinliyorum' : 'Ses alındı') },
+      ? { state: state(0), label: failed(0) ?? 'Message written', detail: run.text ? `“${run.text}”` : undefined }
+      : { state: state(0), label: failed(0) ?? (phase === 'recording' ? 'Listening' : 'Audio received') },
     {
       state: s1,
-      label: failed(1) ?? (s1 === 'active' ? 'Yazıya çevriliyor' : s1 === 'pending' ? 'Yazıya çevrilecek' : 'Yazıya çevrildi'),
+      label: failed(1) ?? (s1 === 'active' ? 'Transcribing' : s1 === 'pending' ? 'Will transcribe' : 'Transcribed'),
       detail: run.text ? `“${run.text}”` : undefined,
     },
-    { state: s2, label: failed(2) ?? (s2 === 'pending' ? 'Ajana iletilecek' : s2 === 'active' ? 'Ajana iletiliyor' : 'Ajana iletildi') },
+    { state: s2, label: failed(2) ?? (s2 === 'pending' ? 'Will send to agent' : s2 === 'active' ? 'Sending to agent' : 'Sent to agent') },
     {
       state: s3,
-      label: failed(3) ?? (s3 === 'done' ? `${who} çalıştı` : s3 === 'pending' ? `${who} çalışacak` : `${who} çalışıyor`),
+      label: failed(3) ?? (s3 === 'done' ? `${who} worked` : s3 === 'pending' ? `${who} will work` : `${who} is working`),
       detail: s3 === 'active' ? clock(elapsed) : undefined,
     },
     {
       state: s4,
       label:
         s4 === 'active'
-          ? 'Panoya koyuyor'
+          ? 'Adding to board'
           : s4 === 'done'
             ? run.changes === 0
-              ? 'Panoda değişiklik yok'
+              ? 'No changes to board'
               : run.lastDeleted
-                ? 'Panodan kaldırıldı'
-                : 'Panoya kondu'
-            : 'Panoya konacak',
+                ? 'Removed from board'
+                : 'Added to board'
+            : 'Will add to board',
       detail:
-        s4 === 'pending' ? undefined : [lastTitle, run.changes > 1 ? `${run.changes} değişiklik` : ''].filter(Boolean).join(' · ') || undefined,
+        s4 === 'pending' ? undefined : [lastTitle, run.changes > 1 ? `${run.changes} changes` : ''].filter(Boolean).join(' · ') || undefined,
     },
   ];
   // A typed message has no transcription line.
@@ -472,30 +472,30 @@ function buildSteps(phase: VoicePhase, run: Run, elapsed: number, lastTitle: str
 function pillLabel(phase: VoicePhase, run: Run, elapsed: number): string {
   switch (phase) {
     case 'recording':
-      return `Dinliyorum ${clock(elapsed)}`;
+      return `Listening ${clock(elapsed)}`;
     case 'sending':
-      return run.typed ? 'Gönderiliyor' : `Yazıya çevriliyor ${clock(elapsed)}`;
+      return run.typed ? 'Sending' : `Transcribing ${clock(elapsed)}`;
     case 'working':
-      return `${agentName(run.by)} çalışıyor ${clock(elapsed)}`;
+      return `${agentName(run.by)} is working ${clock(elapsed)}`;
     case 'writing':
-      return `${agentName(run.by)} panoya koyuyor`;
+      return `${agentName(run.by)} is adding to board`;
     case 'done':
-      return 'Yapıldı';
+      return 'Done';
     case 'failed':
-      return run.failText ?? 'Olmadı';
+      return run.failText ?? "Didn't work";
     default:
       return '';
   }
 }
 
 const TITLES: Record<VoicePhase, string> = {
-  idle: 'Sesli komut (Claude Code yapar)',
-  recording: 'Kaydı bitir ve gönder (Esc: iptal)',
-  sending: 'Yazıya çevriliyor',
-  working: 'Ajan çalışıyor; yeni komut için tıkla',
-  writing: 'Ajan panoya koyuyor; yeni komut için tıkla',
-  done: 'Yapıldı; yeni komut için tıkla',
-  failed: 'Olmadı; tekrar denemek için tıkla',
+  idle: 'Voice command (Claude Code does it)',
+  recording: 'Stop recording and send (Esc: cancel)',
+  sending: 'Transcribing',
+  working: 'Agent is working; click for a new command',
+  writing: 'Agent is adding to board; click for a new command',
+  done: 'Done; click for a new command',
+  failed: "Didn't work; click to try again",
 };
 
 function PhaseIcon({ phase }: { phase: VoicePhase }) {
@@ -578,8 +578,8 @@ export function VoiceButton({
             className="voice-input"
             value={draft}
             maxLength={VOICE_TEXT_MAX}
-            placeholder="Claude'a yaz: panoya ne koysun?"
-            aria-label="Ajana mesaj"
+            placeholder="Tell Claude: what should go on the board?"
+            aria-label="Message to agent"
             enterKeyHint="send"
             autoComplete="off"
             onChange={(e) => setDraft(e.target.value)}
@@ -589,12 +589,12 @@ export function VoiceButton({
               if (e.key === 'Escape') setComposing(false);
             }}
           />
-          <button type="submit" className="voice-send" aria-label="Gönder" title="Gönder (Enter)" disabled={!draft.trim() || busy}>
+          <button type="submit" className="voice-send" aria-label="Send" title="Send (Enter)" disabled={!draft.trim() || busy}>
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>
-          <button type="button" className="voice-close" aria-label="Kapat" title="Kapat (Esc)" onClick={() => setComposing(false)}>
+          <button type="button" className="voice-close" aria-label="Close" title="Close (Esc)" onClick={() => setComposing(false)}>
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
               <path d="M3.5 3.5l7 7M10.5 3.5l-7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
             </svg>
@@ -604,8 +604,8 @@ export function VoiceButton({
         <button
           type="button"
           className="btn-material round voice-text"
-          aria-label="Ajana yazılı mesaj"
-          title="Claude'a yaz"
+          aria-label="Text message to agent"
+          title="Write to Claude"
           disabled={busy}
           onClick={() => setComposing(true)}
         >
@@ -659,11 +659,11 @@ export function VoiceButton({
             </div>
           )}
           <div className="voice-foot">
-            {phase === 'recording' && <span>Bitirmek için düğmeye bas · Esc iptal</span>}
-            {(phase === 'working' || phase === 'writing') && <span>Sayfayı kapatsan da {agentName(run.by)} devam eder</span>}
+            {phase === 'recording' && <span>Press the button to finish · Esc to cancel</span>}
+            {(phase === 'working' || phase === 'writing') && <span>{agentName(run.by)} keeps going even if you close the page</span>}
             {(phase === 'done' || phase === 'failed') && (
               <button type="button" className="btn-text" onClick={dismiss}>
-                Kapat
+                Close
               </button>
             )}
           </div>

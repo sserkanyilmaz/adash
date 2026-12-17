@@ -50,8 +50,8 @@ export function CustomWidget({ widget, editing }: WidgetProps<'custom'>) {
   if (!html.trim()) {
     return (
       <div className="custom-empty">
-        <div className="hint">Bu widget'ın HTML'i boş.</div>
-        <code className="cli">adash html {widget.id} sayfa.html</code>
+        <div className="hint">This widget's HTML is empty.</div>
+        <code className="cli">adash html {widget.id} page.html</code>
       </div>
     );
   }

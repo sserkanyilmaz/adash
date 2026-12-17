@@ -16,8 +16,8 @@ export function RowDelete({ onClick, visible }: { onClick: () => void; visible: 
     <button
       type="button"
       className={`row-del no-drag ${visible ? 'show' : ''}`}
-      aria-label="Satırı sil"
-      title="Sil"
+      aria-label="Delete row"
+      title="Delete"
       onClick={(e) => {
         e.stopPropagation();
         onClick();

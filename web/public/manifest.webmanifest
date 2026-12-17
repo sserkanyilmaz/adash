@@ -1,8 +1,8 @@
 {
   "name": "adash",
   "short_name": "adash",
-  "description": "Kişisel, sınırsız pano",
-  "lang": "tr",
+  "description": "Personal infinite canvas dashboard",
+  "lang": "en",
   "id": "/",
   "start_url": "/",
   "scope": "/",

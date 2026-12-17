@@ -21,8 +21,8 @@ export function NoteWidget({ widget, actions }: WidgetProps<'note'>) {
         multiline
         value={text}
         display={text.trim() ? <Markdown text={text} /> : undefined}
-        placeholder="Not yazmak için dokun"
-        ariaLabel="Not metni"
+        placeholder="Tap to write a note"
+        ariaLabel="Note text"
         onCommit={(v) => actions.patchWidget(widget.id, { data: { text: v } })}
       />
     </div>

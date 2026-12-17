@@ -19,8 +19,8 @@ export function EmbedWidget({ widget, actions }: WidgetProps<'embed'>) {
       <div className="v2-embed">
         <UrlPrompt
           icon={<PlayIcon />}
-          title="Video ya da müzik ekle"
-          hint="YouTube videosu, listesi ya da Spotify şarkı, albüm, çalma listesi bağlantısı yapıştır."
+          title="Add a video or music"
+          hint="Paste a YouTube video or playlist, or a Spotify track, album or playlist link."
           initial={raw}
           invalid={raw.trim() !== ''}
           onSubmit={setUrl}
@@ -35,7 +35,7 @@ export function EmbedWidget({ widget, actions }: WidgetProps<'embed'>) {
         url={mode.url}
         title={widget.title}
         onNavigate={setUrl}
-        promptTitle="Video ya da müzik ekle"
+        promptTitle="Add a video or music"
       />
     );
   }
@@ -51,7 +51,7 @@ function Player({ provider, src, title }: { provider: 'youtube' | 'spotify'; src
       <iframe
         className="v2-player-frame"
         src={src}
-        title={title || (provider === 'youtube' ? 'YouTube oynatıcı' : 'Spotify oynatıcı')}
+        title={title || (provider === 'youtube' ? 'YouTube player' : 'Spotify player')}
         allow={EMBED_ALLOW[provider]}
         allowFullScreen
         sandbox={EMBED_SANDBOX}
@@ -68,11 +68,11 @@ function Player({ provider, src, title }: { provider: 'youtube' | 'spotify'; src
 function EmbedSettingsPanel({ widget, actions, onClose }: SettingsProps<'embed'>) {
   const raw = typeof widget.data.url === 'string' ? widget.data.url : '';
   return (
-    <div className="settings no-drag" role="dialog" aria-label={`${widget.title} ayarları`} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div className="settings-title">Bağlantı</div>
+    <div className="settings no-drag" role="dialog" aria-label={`${widget.title} settings`} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div className="settings-title">Link</div>
       <UrlPrompt
         icon={<PlayIcon />}
-        title="Başka bir video ya da şarkı"
+        title="Another video or song"
         initial={raw}
         onSubmit={(url) => {
           if (url !== raw) actions.patchWidget(widget.id, { data: { url } });
@@ -80,7 +80,7 @@ function EmbedSettingsPanel({ widget, actions, onClose }: SettingsProps<'embed'>
         }}
       >
         <button type="button" className="btn-text" onClick={onClose}>
-          Vazgeç
+          Cancel
         </button>
       </UrlPrompt>
     </div>

@@ -328,7 +328,7 @@ export function createApp(opts: AppOptions) {
       id = b.id as string;
       if (store.boardExists(id)) throw new HttpError(409, `board id already exists: ${id}`);
     } else {
-      id = uniqueSlug(name, (s) => store.boardExists(s), 'pano');
+      id = uniqueSlug(name, (s) => store.boardExists(s), 'board');
     }
     store.insertBoard(id, name, now());
     emit({ kind: 'board', id });

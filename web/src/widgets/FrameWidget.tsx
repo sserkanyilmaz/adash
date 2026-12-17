@@ -13,15 +13,15 @@ import { ColorSwatches } from './v2/parts';
 export function FrameWidget({ widget, editing, actions }: WidgetProps<'frame'>) {
   const color = frameColor(widget.data.color);
   return (
-    <section className={`v2-frame paper-${color} ${editing ? 'selected' : ''}`} aria-label={widget.title || 'Çerçeve'}>
+    <section className={`v2-frame paper-${color} ${editing ? 'selected' : ''}`} aria-label={widget.title || 'Frame'}>
       <header className="v2-frame-head">
         {editing ? (
           <EditableText
             className="v2-frame-label"
             inputClassName="v2-frame-label-input"
             value={widget.title}
-            placeholder="Çerçeve adı"
-            ariaLabel="Çerçeve adı"
+            placeholder="Frame name"
+            ariaLabel="Frame name"
             onCommit={(v) => v.trim() && actions.patchWidget(widget.id, { title: v.trim() })}
           />
         ) : (

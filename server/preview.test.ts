@@ -11,9 +11,9 @@ const agents: string[] = [];
 
 const page = (head: string, body = '') => `<!doctype html><html><head>${head}</head><body>${body}</body></html>`;
 const OG = page(
-  `<meta charset="utf-8"><title>Yedek başlık</title>
-   <meta property="og:title" content="Ada &amp; Deniz">
-   <meta name="description" content="Kısa açıklama">
+  `<meta charset="utf-8"><title>Fallback title</title>
+   <meta property="og:title" content="Sea &amp; Sky">
+   <meta name="description" content="Short description">
    <meta property="og:image" content="/img/og.jpg">`,
   '<p>SECRET-BODY-CONTENT</p>',
 );
@@ -70,11 +70,11 @@ beforeAll(async () => {
         return; // never answers
       case '/slow-body':
         res.writeHead(200, { 'Content-Type': 'text/html' });
-        res.write('<title>yarım</title>');
+        res.write('<title>partial</title>');
         return; // body never ends
       case '/big': {
         res.writeHead(200, { 'Content-Type': 'text/html' });
-        res.write('<html><head><title>Büyük</title>');
+        res.write('<html><head><title>Big</title>');
         res.write(' '.repeat(700 * 1024));
         res.end('<meta property="og:description" content="too far"></head></html>');
         return;
@@ -122,8 +122,8 @@ describe('GET /api/preview', () => {
     expect(r.status).toBe(200);
     expect(r.json).toEqual({
       url: `${base}/ok`,
-      title: 'Ada & Deniz',
-      description: 'Kısa açıklama',
+      title: 'Sea & Sky',
+      description: 'Short description',
       image: `${base}/img/og.jpg`,
       frameable: true,
     });
@@ -142,13 +142,13 @@ describe('GET /api/preview', () => {
     expect(await f('/csp-star')).toBe(true);
     expect(await f('/csp-nofa')).toBe(true);
     // metadata still present when not frameable
-    expect((await preview(a, `${base}/xfo-deny`)).json.title).toBe('Ada & Deniz');
+    expect((await preview(a, `${base}/xfo-deny`)).json.title).toBe('Sea & Sky');
   });
 
   it('follows up to 3 redirects, re-validating each hop', async () => {
     const a = make();
     const r = await preview(a, `${base}/redirect`);
-    expect(r.json).toMatchObject({ url: `${base}/ok`, title: 'Ada & Deniz', frameable: true });
+    expect(r.json).toMatchObject({ url: `${base}/ok`, title: 'Sea & Sky', frameable: true });
     const three = await preview(a, `${base}/r2`); // r2 -> r3 -> r4 -> ok
     expect(three.json).toMatchObject({ url: `${base}/ok`, frameable: true });
     const four = await preview(a, `${base}/r1`);
@@ -185,7 +185,7 @@ describe('GET /api/preview', () => {
   it('reads at most 512KB of the body', async () => {
     const a = make();
     const r = await preview(a, `${base}/big`);
-    expect(r.json.title).toBe('Büyük');
+    expect(r.json.title).toBe('Big');
     expect(r.json.description).toBeUndefined();
   });
 
@@ -219,7 +219,7 @@ describe('GET /api/preview with ADASH_TOKEN', () => {
     expect((await current.app.request(url)).status).toBe(401);
     const ok = await current.app.request(url, { headers: { Authorization: 'Bearer sekret' } });
     expect(ok.status).toBe(200);
-    expect(((await ok.json()) as { title: string }).title).toBe('Ada & Deniz');
+    expect(((await ok.json()) as { title: string }).title).toBe('Sea & Sky');
     // Other GETs stay open.
     expect((await current.app.request('/api/widgets')).status).toBe(200);
   });
@@ -248,22 +248,22 @@ describe('extractMeta', () => {
   it('falls back to <title> and twitter tags, drops unsafe image schemes', () => {
     expect(
       extractMeta(
-        page(`<title> Merhaba
-          dünya </title><meta name="twitter:image" content="https://cdn.example/x.png"><meta content='Açıklama' name='description'>`),
+        page(`<title> Hello
+          world </title><meta name="twitter:image" content="https://cdn.example/x.png"><meta content='Description' name='description'>`),
         'https://site.example/a',
       ),
-    ).toEqual({ title: 'Merhaba dünya', description: 'Açıklama', image: 'https://cdn.example/x.png' });
+    ).toEqual({ title: 'Hello world', description: 'Description', image: 'https://cdn.example/x.png' });
     expect(extractMeta(page('<meta property="og:image" content="javascript:alert(1)">'), 'https://s.example/')).toEqual({});
   });
 
   it('ignores metadata after </head> and handles odd attribute syntax', () => {
     expect(
       extractMeta(
-        `<html><head><META NAME=description CONTENT=kisa/aciklama data-x><meta property = "og:title" content = 'A "b"' /></head>` +
+        `<html><head><META NAME=description CONTENT=short/description data-x><meta property = "og:title" content = 'A "b"' /></head>` +
           `<body><meta name="twitter:image" content="https://cdn.example/late.png"><title>Body</title></body>`,
         'https://s.example/',
       ),
-    ).toEqual({ title: 'A "b"', description: 'kisa/aciklama' });
+    ).toEqual({ title: 'A "b"', description: 'short/description' });
   });
 
   // Regression: regex scans were quadratic on unclosed tags (9-17 s per call on 512KB).

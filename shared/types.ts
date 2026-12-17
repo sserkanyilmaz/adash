@@ -40,41 +40,41 @@ export type WidgetType = (typeof WIDGET_TYPES)[number];
 export const ROW_WIDGET_TYPES = ['log', 'chart', 'table', 'todo'] as const;
 export type RowWidgetType = (typeof ROW_WIDGET_TYPES)[number];
 
-/** Add-menu groups (Turkish labels are the group keys themselves). */
-export const WIDGET_GROUPS = ['Veri', 'Medya', 'Plan'] as const;
+/** Add-menu groups (the labels are the group keys themselves). */
+export const WIDGET_GROUPS = ['Data', 'Media', 'Plan'] as const;
 export type WidgetGroup = (typeof WIDGET_GROUPS)[number];
 
 export const WIDGET_GROUP_OF: Readonly<Record<WidgetType, WidgetGroup>> = {
-  log: 'Veri',
-  stat: 'Veri',
-  chart: 'Veri',
-  table: 'Veri',
-  custom: 'Veri',
-  image: 'Medya',
-  embed: 'Medya',
-  web: 'Medya',
-  link: 'Medya',
+  log: 'Data',
+  stat: 'Data',
+  chart: 'Data',
+  table: 'Data',
+  custom: 'Data',
+  image: 'Media',
+  embed: 'Media',
+  web: 'Media',
+  link: 'Media',
   note: 'Plan',
   todo: 'Plan',
   sticky: 'Plan',
   frame: 'Plan',
 };
 
-/** Turkish display names for the add menu and CLI output. */
-export const WIDGET_TYPE_NAMES_TR: Readonly<Record<WidgetType, string>> = {
-  log: 'Kayıt Defteri',
-  stat: 'Sayı',
-  chart: 'Grafik',
-  note: 'Not',
-  table: 'Tablo',
-  custom: 'Özel (HTML)',
-  image: 'Fotoğraf',
-  embed: 'Video / Müzik',
-  web: 'Web Sayfası',
-  link: 'Bağlantı',
-  todo: 'Yapılacaklar',
-  sticky: 'Yapışkan Not',
-  frame: 'Çerçeve',
+/** Display names for the add menu and CLI output. */
+export const WIDGET_TYPE_NAMES: Readonly<Record<WidgetType, string>> = {
+  log: 'Log',
+  stat: 'Number',
+  chart: 'Chart',
+  note: 'Note',
+  table: 'Table',
+  custom: 'Custom (HTML)',
+  image: 'Photo',
+  embed: 'Video / Music',
+  web: 'Web Page',
+  link: 'Link',
+  todo: 'To-Do',
+  sticky: 'Sticky Note',
+  frame: 'Frame',
 };
 
 export function isWidgetType(v: unknown): v is WidgetType {
@@ -184,7 +184,7 @@ export function v1GridToPixels(g: { x: number; y: number; w: number; h: number }
 
 /**
  * Widget id: lowercase slug. Generated from the title when not given
- * (Turkish chars transliterated: ç→c ğ→g ı→i İ→i ö→o ş→s ü→u), and made unique
+ * (accents stripped, Turkish letters transliterated to ASCII; see slugify in server/validate.ts), and made unique
  * by suffixing "-2", "-3", ... on collision. Max 64 chars.
  */
 export const WIDGET_ID_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
@@ -202,25 +202,12 @@ export const BODY_LIMIT_BYTES = 1024 * 1024;
 export const SSE_EVENT_NAME = 'change';
 export const SSE_HEARTBEAT_MS = 25_000;
 
-/** Turkish month names, used for the default log item date "D MMMM" (e.g. "12 Kasım"). */
-export const TR_MONTHS = [
-  'Ocak',
-  'Şubat',
-  'Mart',
-  'Nisan',
-  'Mayıs',
-  'Haziran',
-  'Temmuz',
-  'Ağustos',
-  'Eylül',
-  'Ekim',
-  'Kasım',
-  'Aralık',
-] as const;
+/** Short English month names, used for the default log item date "MMM D" (e.g. "Nov 12"). */
+export const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
-/** Format a date as "D MMMM" in Turkish, local time. formatTrDate(new Date(2026, 10, 12)) === "12 Kasım". */
-export function formatTrDate(d: Date): string {
-  return `${d.getDate()} ${TR_MONTHS[d.getMonth()]}`;
+/** Format a date as "MMM D", local time. formatShortDate(new Date(2026, 10, 12)) === "Nov 12". */
+export function formatShortDate(d: Date): string {
+  return `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -242,7 +229,7 @@ export type EmptyShape = Record<string, never>;
 // log ------------------------------------------------------------------------
 export interface LogItem {
   id: ItemId;
-  /** Free text ("12 Kasım") or ISO date. Displayed verbatim. */
+  /** Free text ("Nov 12") or ISO date. Displayed verbatim. */
   date: string;
   label: string;
   /** Signed amount; negative = loss (red), positive = gain (green). */
@@ -481,7 +468,7 @@ export type AnyItem = LogItem | ChartItem | TableItem | TodoItem;
 export type BoardId = string;
 /** The board every pre-boards database was migrated into; also the fallback when a request names none. */
 export const DEFAULT_BOARD_ID = 'main';
-export const DEFAULT_BOARD_NAME = 'Ana Pano';
+export const DEFAULT_BOARD_NAME = 'Main';
 export const BOARD_NAME_MAX = 40;
 export const BOARDS_MAX = 50;
 
@@ -600,7 +587,7 @@ export type BooleanInput = boolean | 'true' | 'false' | 0 | 1 | '0' | '1';
 // Item inputs (POST /api/widgets/:id/items). `id` is always server-generated.
 export interface LogItemInput {
   label: string;
-  /** Optional; server defaults to formatTrDate(today). */
+  /** Optional; server defaults to formatShortDate(today). */
   date?: string;
   amount?: NumericInput;
   note?: string;
@@ -931,6 +918,7 @@ export interface FieldSpec {
 
 export interface WidgetTypeSpec {
   type: WidgetType;
+  /** Display name. The key keeps its original name because it is part of the API. */
   nameTr: string;
   group: WidgetGroup;
   description: string;

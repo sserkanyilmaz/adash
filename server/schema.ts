@@ -20,7 +20,7 @@ import {
   UPLOAD_MAX_BYTES,
   UPLOAD_MIME_TYPES,
   WIDGET_GROUP_OF,
-  WIDGET_TYPE_NAMES_TR,
+  WIDGET_TYPE_NAMES,
   type EndpointSpec,
   type SchemaResponse,
   type SdkSpec,
@@ -45,7 +45,7 @@ const types: Omit<WidgetTypeSpec, 'nameTr' | 'defaultSize' | 'minSize' | 'group'
         name: 'date',
         type: 'string',
         required: false,
-        description: 'Free text ("12 Kasım") or ISO date. Defaults to today as "D MMMM" in Turkish.',
+        description: 'Free text ("Nov 12") or ISO date. Defaults to today as "MMM D" in English.',
       },
       {
         name: 'amount',
@@ -332,9 +332,9 @@ const endpoints: EndpointSpec[] = [
 // window.adash: the in-browser SDK of live JS cards (custom data.js)
 // Examples avoid backticks so they can live in template literals here and in cli/README.md.
 
-export const SDK_EXAMPLE_SUM = `// Keeps stat widget "toplam" equal to the sum of the log widget "karlar".
-const LOG = 'karlar';
-const STAT = 'toplam';
+export const SDK_EXAMPLE_SUM = `// Keeps stat widget "total" equal to the sum of the log widget "profits".
+const LOG = 'profits';
+const STAT = 'total';
 const app = document.getElementById('app');
 
 async function sync() {
@@ -362,7 +362,7 @@ const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' 
 
 function show(s, note) {
   document.getElementById('p').textContent = s.price ? usd.format(s.price) : '...';
-  const at = s.at ? new Date(s.at).toLocaleTimeString('tr-TR') : '';
+  const at = s.at ? new Date(s.at).toLocaleTimeString('en-US') : '';
   document.getElementById('t').textContent = at + (note ? ' · ' + note : '');
 }
 
@@ -375,11 +375,11 @@ async function tick() {
     show(s);
     await adash.state.set(s);
   } catch (e) {
-    show(await adash.state.get(), 'eski veri: ' + e.message);
+    show(await adash.state.get(), 'stale data: ' + e.message);
   }
 }
 
-show(await adash.state.get(), 'önbellek');
+show(await adash.state.get(), 'cached');
 tick();
 setInterval(tick, REFRESH_MS);
 `;
@@ -387,12 +387,12 @@ setInterval(tick, REFRESH_MS);
 export const SDK_EXAMPLE_APP = `// Water tracker: the count lives in the card's own state (survives reloads and devices).
 const app = document.getElementById('app');
 app.innerHTML = '<div id="n" style="font-size:40px;font-weight:600"></div>'
-  + '<button id="add">+1 bardak</button> <button id="sub">-1</button> <button id="reset">Sıfırla</button>';
+  + '<button id="add">+1 glass</button> <button id="sub">-1</button> <button id="reset">Reset</button>';
 const today = new Date().toLocaleDateString('sv-SE'); // local YYYY-MM-DD, so the count resets at local midnight
 let s = await adash.state.get();
 if (s.day !== today) s = { day: today, count: 0 };
 
-const render = () => { document.getElementById('n').textContent = s.count + ' bardak'; };
+const render = () => { document.getElementById('n').textContent = s.count + (s.count === 1 ? ' glass' : ' glasses'); };
 const save = (count) => {
   s = { day: today, count: Math.max(0, count) };
   render();
@@ -418,7 +418,7 @@ const sdk: SdkSpec = {
     { name: 'get', signature: 'adash.get(id) -> Promise<Widget>', description: 'One widget (rejects when it does not exist).' },
     { name: 'create', signature: 'adash.create({type, title, x?, y?, w?, h?, z?, config?, data?, id?}) -> Promise<Widget>', description: 'Create a widget (same rules as POST /api/widgets).' },
     { name: 'update', signature: 'adash.update(id, {title?, x?, y?, w?, h?, z?, config?, data?}) -> Promise<Widget>', description: 'PATCH a widget; config/data are shallow-merged, null deletes a key.' },
-    { name: 'remove', signature: 'adash.remove(id) -> Promise<true>', description: 'Delete a widget like the user would: it disappears at once and the board shows the "Geri al" (undo) toast; DELETE /api/widgets/:id is sent when the undo window (5 s) ends. Resolves once the widget is hidden; rejects for an unknown id.' },
+    { name: 'remove', signature: 'adash.remove(id) -> Promise<true>', description: 'Delete a widget like the user would: it disappears at once and the board shows the "Undo" toast; DELETE /api/widgets/:id is sent when the undo window (5 s) ends. Resolves once the widget is hidden; rejects for an unknown id.' },
     { name: 'addItem', signature: 'adash.addItem(id, item) -> Promise<item>', description: 'Append a row to a log/chart/table/todo widget; the server assigns item.id.' },
     { name: 'updateItem', signature: 'adash.updateItem(id, itemId, patch) -> Promise<item>', description: 'Edit a row.' },
     { name: 'removeItem', signature: 'adash.removeItem(id, itemId) -> Promise<true>', description: 'Delete a row.' },
@@ -442,7 +442,7 @@ const sdk: SdkSpec = {
     `Write limit: ${SDK_WRITE_LIMIT} writes (create/update/remove/addItem/updateItem/removeItem) per ${SDK_WRITE_WINDOW_MS / 1000} s per card, and ${SDK_PAGE_WRITE_LIMIT} per ${SDK_WRITE_WINDOW_MS / 1000} s for all live cards on the page together (cards created by a card do not get extra budget); further writes reject with a rate-limit error. state.set/merge calls are coalesced; each debounced state save counts as one write (when the budget is spent the save waits, it is not dropped).`,
     `State write loop guard: if the card saves state from inside an on("change") callback for its own echo (e.self === true) ${SDK_STATE_LOOP_MAX} saves in a row, state writes pause (error badge) until the card's code reloads.`,
     `Every call rejects after ${SDK_TIMEOUT_MS / 1000} s without an answer. Arguments must be plain JSON; unknown fields and malformed ids reject before anything is sent.`,
-    'Uncaught errors and unhandled rejections show a small error badge on the card (message + line in your js); details in the console drawer (button "Konsol" on the selected card).',
+    'Uncaught errors and unhandled rejections show a small error badge on the card (message + line in your js); details in the console drawer (button "Console" on the selected card).',
     'Changing data.js or data.html reloads the card with the new code; state writes and other board changes never reload it.',
     'fetch() works only for endpoints that send CORS headers allowing any origin (Access-Control-Allow-Origin: *): the card runs in an opaque origin (Origin: null), has no cookies and cannot call same-origin-only APIs. There is no server proxy.',
     'Never react to your own writes: in on("change") skip e.self === true, or the card loops into the write limit.',
@@ -450,7 +450,7 @@ const sdk: SdkSpec = {
     'Code runs only while some browser has the board open; for always-on jobs use the CLI/API from a scheduler instead.',
   ],
   examples: [
-    { title: 'Sum a profit log into a stat', description: 'Listens to the log widget "karlar" and keeps the stat widget "toplam" equal to its total.', js: SDK_EXAMPLE_SUM },
+    { title: 'Sum a profit log into a stat', description: 'Listens to the log widget "profits" and keeps the stat widget "total" equal to its total.', js: SDK_EXAMPLE_SUM },
     { title: 'Live price ticker', description: 'fetch() against a CORS-enabled public API, refresh interval, last price cached in state.', js: SDK_EXAMPLE_TICKER },
     { title: 'Interactive mini-app with its own state', description: 'Buttons that change a counter persisted in the card state.', js: SDK_EXAMPLE_APP },
   ],
@@ -471,7 +471,7 @@ export function buildSchema(authRequired: boolean): SchemaResponse {
     authRequired,
     widgetTypes: types.map((t) => ({
       ...t,
-      nameTr: WIDGET_TYPE_NAMES_TR[t.type],
+      nameTr: WIDGET_TYPE_NAMES[t.type],
       group: WIDGET_GROUP_OF[t.type],
       defaultSize: { ...DEFAULT_SIZES[t.type] },
       minSize: { ...MIN_SIZES[t.type] },

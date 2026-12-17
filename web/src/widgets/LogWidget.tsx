@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { DEFAULT_CONFIG, formatTrDate, type LogItem } from '../../../shared/types';
+import { DEFAULT_CONFIG, formatShortDate, type LogItem } from '../../../shared/types';
 import { EditableText } from '../components/EditableText';
 import { Sparkline } from '../components/Charts';
 import { fmtNumber, fmtSigned, parseNumberInput, signOf, withUnit } from '../format';
@@ -37,7 +37,7 @@ export function LogWidget({ widget, editing, actions }: WidgetProps<'log'>) {
                 {withUnit(fmtSigned(total), unit)}
               </div>
               <div className="caption">
-                Toplam · {items.length} kayıt
+                Total · {items.length} {items.length === 1 ? 'entry' : 'entries'}
               </div>
             </div>
           )}
@@ -48,7 +48,7 @@ export function LogWidget({ widget, editing, actions }: WidgetProps<'log'>) {
       )}
 
       <div className="rows" ref={listRef}>
-        {items.length === 0 && !adding && <div className="hint">Henüz kayıt yok</div>}
+        {items.length === 0 && !adding && <div className="hint">No entries yet</div>}
         {items.map((it) => (
           <LogRow key={it.id} item={it} unit={unit} widgetId={widget.id} editing={editing} actions={actions} />
         ))}
@@ -63,7 +63,7 @@ export function LogWidget({ widget, editing, actions }: WidgetProps<'log'>) {
           />
         )}
       </div>
-      {!adding && <AddButton label="Satır ekle" onClick={() => setAdding(true)} />}
+      {!adding && <AddButton label="Add row" onClick={() => setAdding(true)} />}
     </div>
   );
 }
@@ -88,22 +88,22 @@ function LogRow({
       <EditableText
         className="log-date"
         value={item.date}
-        ariaLabel="Tarih"
+        ariaLabel="Date"
         onCommit={(v) => v.trim() && actions.patchItem(widgetId, item.id, { date: v.trim() })}
       />
       <div className="log-main">
         <EditableText
           className="log-label"
           value={item.label}
-          ariaLabel="Açıklama"
-          placeholder="Açıklama"
+          ariaLabel="Description"
+          placeholder="Description"
           onCommit={(v) => v.trim() && actions.patchItem(widgetId, item.id, { label: v.trim() })}
         />
         <EditableText
           className={`log-note ${item.note ? '' : 'add-note'}`}
           value={item.note ?? ''}
-          placeholder="+ not"
-          ariaLabel="Not"
+          placeholder="+ note"
+          ariaLabel="Note"
           onCommit={(v) => actions.patchItem(widgetId, item.id, { note: v.trim() === '' ? null : v.trim() })}
         />
       </div>
@@ -113,7 +113,7 @@ function LogRow({
         display={amount === undefined ? '—' : withUnit(fmtSigned(amount), unit)}
         inputMode="decimal"
         inputClassName="right"
-        ariaLabel="Tutar"
+        ariaLabel="Amount"
         onCommit={(v) => {
           if (v.trim() === '') return actions.patchItem(widgetId, item.id, { amount: null });
           const n = parseNumberInput(v);
@@ -159,15 +159,15 @@ function LogAdder({
         <input
           autoFocus
           className="field grow"
-          placeholder="Açıklama"
-          aria-label="Açıklama"
+          placeholder="Description"
+          aria-label="Description"
           value={label}
           onChange={(e) => setLabel(e.target.value)}
         />
         <input
           className={`field amount ${amountBad ? 'bad' : ''}`}
-          placeholder="Tutar"
-          aria-label="Tutar"
+          placeholder="Amount"
+          aria-label="Amount"
           inputMode="decimal"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
@@ -176,25 +176,25 @@ function LogAdder({
       <div className="adder-line">
         <input
           className="field date"
-          placeholder={formatTrDate(new Date())}
-          aria-label="Tarih"
+          placeholder={formatShortDate(new Date())}
+          aria-label="Date"
           value={date}
           onChange={(e) => setDate(e.target.value)}
         />
         <input
           className="field grow"
-          placeholder="Not (isteğe bağlı)"
-          aria-label="Not"
+          placeholder="Note (optional)"
+          aria-label="Note"
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
       </div>
       <div className="adder-actions">
         <button type="button" className="btn-text" onClick={onCancel}>
-          Vazgeç
+          Cancel
         </button>
         <button type="submit" className="btn-pill" disabled={!label.trim() || amountBad || busy}>
-          Ekle
+          Add
         </button>
       </div>
       {amount.trim() !== '' && !amountBad && (

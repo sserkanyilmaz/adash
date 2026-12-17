@@ -18,10 +18,10 @@ describe('classifyText (paste / drop rules)', () => {
   });
 
   it('image URLs become image widgets titled after the file', () => {
-    expect(classifyText('https://example.com/photos/kedi.JPG?x=1')).toEqual({
+    expect(classifyText('https://example.com/photos/cat.JPG?x=1')).toEqual({
       type: 'image',
-      title: 'kedi',
-      data: { src: 'https://example.com/photos/kedi.JPG?x=1' },
+      title: 'cat',
+      data: { src: 'https://example.com/photos/cat.JPG?x=1' },
       size: DEFAULT_SIZES.image,
     });
   });
@@ -36,7 +36,7 @@ describe('classifyText (paste / drop rules)', () => {
   });
 
   it('non-http schemes and other text become stickies (never a link)', () => {
-    for (const t of ['javascript:alert(1)', 'data:text/html,hi', 'file:///etc/passwd', 'merhaba dünya']) {
+    for (const t of ['javascript:alert(1)', 'data:text/html,hi', 'file:///etc/passwd', 'hello world']) {
       const s = classifyText(t);
       expect(s?.type).toBe('sticky');
       expect(s?.data).toEqual({ text: t });
@@ -72,14 +72,14 @@ describe('droppedUrl', () => {
 describe('file helpers', () => {
   it('titles uploads from the file name', () => {
     expect(titleFromFileName('Tatil 2026.jpeg')).toBe('Tatil 2026');
-    expect(titleFromFileName('image.png')).toBe('Fotoğraf');
-    expect(titleFromFileName(undefined)).toBe('Fotoğraf');
+    expect(titleFromFileName('image.png')).toBe('Photo');
+    expect(titleFromFileName(undefined)).toBe('Photo');
   });
   it('uploads raster images only, never svg', () => {
     expect(isUploadableImage('image/png')).toBe(true);
     expect(isUploadableImage('image/svg+xml')).toBe(false);
     expect(isUploadableImage('text/html')).toBe(false);
-    expect(isUploadableImage('', 'foto.HEIC')).toBe(false);
-    expect(isUploadableImage('', 'foto.webp')).toBe(true);
+    expect(isUploadableImage('', 'photo.HEIC')).toBe(false);
+    expect(isUploadableImage('', 'photo.webp')).toBe(true);
   });
 });
