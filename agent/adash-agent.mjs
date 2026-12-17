@@ -79,6 +79,8 @@ writeFileSync(
   `#!/bin/sh\nexec "${process.execPath}" --permission --allow-fs-read="${ADASH_CLI}" --allow-fs-read="${WORKDIR}" --allow-fs-read="${SOCK_DIR}" "${ADASH_CLI}" "$@"\n`,
   { mode: 0o755 },
 );
+// The agents' user (AGENT_RUN_AS) must reach the wrapper; it holds no secrets.
+chmodSync(BIN_DIR, 0o755);
 process.on('exit', () => rmSync(BIN_DIR, { recursive: true, force: true }));
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => process.exit(0));
 const PATH = [BIN_DIR, dirname(resolve(env.CLAUDE_BIN || '/usr/bin/x')), dirname(resolve(env.CODEX_BIN || '/usr/bin/x')), '/usr/local/bin:/usr/bin:/bin'].join(':');
