@@ -1,5 +1,10 @@
 # adash
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.jpg">
+  <img alt="An adash board with notes, charts, a photo, players and live JS cards: a self-solving Rubik's cube, Game of Life, flocking, sorting and a self-playing Snake" src="docs/screenshot-light.jpg">
+</picture>
+
 A self-hosted, infinite canvas dashboard in the style of Apple Freeform. Drop photos, pan in every
 direction, zoom, and put live data widgets, media and planning tools side by side. You edit it in
 the browser; AI agents edit it through a zero-dependency CLI or the HTTP API. Every widget is a
@@ -86,6 +91,19 @@ CLI:
 The UI ships a web app manifest and icons (`web/public`). In Safari, Share > Add to Home Screen
 opens adash full screen like an app. The microphone needs the https address (`ADASH_HTTPS_URL`),
 so add that one to the Home Screen if you use voice.
+
+## Demo board
+
+`examples/demo-seed.sh` fills a board called "Demo" with one of every widget type and the live
+cards in `examples/cards/` (self-solving Rubik's cube, Game of Life, flocking, sorting, a Snake
+that plays itself, live weather and Bitcoin price, analog clock, habit tracker), one widget at a
+time so you can watch it fill:
+
+```sh
+ADASH_URL=http://localhost:4321 bash examples/demo-seed.sh      # DELAY=0 for no pauses
+```
+
+It deletes the board "Demo" (`BOARD=...` to pick another) before it starts.
 
 ## CLI
 

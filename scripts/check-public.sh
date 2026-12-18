@@ -23,8 +23,8 @@ PATTERNS=(
   '100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+([^/0-9]|$)'
   'serkan'
   'mainserkan'
-  'bot'
-  "${B}server$E"
+  'maus'
+  "${B}sss$E"
   'komodo'
   'hyperqwen'
   '/Users/'
